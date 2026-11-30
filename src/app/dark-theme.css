@@ -1,8 +1,15 @@
-.theme-picker{margin-top:20px;padding-top:16px;display:flex;align-items:center;justify-content:center;gap:6px;border-top:1px solid #eeeee7;color:#85877d;font-size:11px}
-.theme-picker>span{margin-right:5px}
-.theme-picker button{min-height:32px;padding:0 10px;border:1px solid transparent;border-radius:7px;background:transparent;color:#737b6b;font:inherit;cursor:pointer}
-.theme-picker button[aria-pressed=true]{border-color:#dbe4d3;background:#eff4e9;color:#526a43;font-weight:600}
+.auth-screen{position:relative;min-height:100svh;padding-top:88px;padding-bottom:88px}
+.theme-picker{position:absolute;top:calc(16px + env(safe-area-inset-top));right:calc(16px + env(safe-area-inset-right));display:flex;gap:2px;padding:3px;border:1px solid #e4e6dc;border-radius:999px;background:#f1f3eb}
+.theme-picker button{display:grid;place-items:center;width:44px;height:44px;padding:0;border:1px solid transparent;border-radius:50%;background:transparent;color:#65735a;cursor:pointer}
+.theme-picker svg{width:20px;height:20px}
+.theme-picker button:hover:not([aria-pressed=true]){background:#e5eadc}
+.theme-picker button[aria-pressed=true]{border-color:#dbe4d3;background:#fff;color:#405b32;box-shadow:0 1px 4px #30382e12}
 .theme-picker button:focus-visible{outline:2px solid #91a77e;outline-offset:2px}
+img.brand-mark{flex-shrink:0;border-radius:0;background:transparent}
+.auth-screen>img.brand-mark{animation:none}
+.lock-button{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-width:44px;min-height:44px;padding:0 8px;border:0;border-radius:8px;background:transparent}
+.lock-button svg{width:19px;height:19px;flex-shrink:0}
+.lock-button:hover{background:#edf1e7}
 
 html[data-theme=dark]{
   color-scheme:dark;
@@ -56,7 +63,7 @@ html[data-theme=dark] :is(.text-input,.pin-form input,.plan-unlock-form input,.r
   border-color:#b7d2a7!important;
   outline-color:#b7d2a7!important;
 }
-html[data-theme=dark] :is(.button-soft,.icon-action,.section-pill,.inventory-save,.offer-add-button,.bank-type-toggle,.bank-remove,.bank-recipe-select,.meal-eaten-toggle,.item-check,.week-switcher button,.preference-counts button,.theme-picker button[aria-pressed=true],.ingredient-section-compact,.remove-button,.section-setting .text-button,.lock-button,.recipe-confirm-button){
+html[data-theme=dark] :is(.button-soft,.icon-action,.section-pill,.inventory-save,.offer-add-button,.bank-type-toggle,.bank-remove,.bank-recipe-select,.meal-eaten-toggle,.item-check,.week-switcher button,.preference-counts button,.theme-picker button[aria-pressed=true],.ingredient-section-compact,.remove-button,.section-setting .text-button,.recipe-confirm-button){
   background:#383d3e!important;
   border-color:#777f7a!important;
   color:#f4f5f2!important;
@@ -76,7 +83,7 @@ html[data-theme=dark] :is(.button-primary,.button-soft,.inventory-save,.offer-ad
   border-color:#616766!important;
   color:#c9cdca!important;
 }
-html[data-theme=dark] :is(.brand-mark,.editor-illustration,.no-recipes-icon,.shopping-strip-icon,.shopping-strip-week,.section-settings-toggle>span:first-child,.section-order,.section-number,.aisle-count,.pantry-manager-icon,.pantry-manager-count,.pantry-manager-action,.shopping-archive-lock-icon,.accepted-week-state>span,.recipe-trait,.recipe-time,.recipe-status-favorite,.recipe-status-confirmed,.offer-expiry,.offer-conditions li,.offer-upload>span:first-child,.item-recipe-count,.item-recipe-chip,.preference-counts>div,.toggle-option,.recipe-art-symbol,.success-art,.success-art>span,.state-icon){
+html[data-theme=dark] :is(.editor-illustration,.no-recipes-icon,.shopping-strip-icon,.shopping-strip-week,.section-settings-toggle>span:first-child,.section-order,.section-number,.aisle-count,.pantry-manager-icon,.pantry-manager-count,.pantry-manager-action,.shopping-archive-lock-icon,.accepted-week-state>span,.recipe-trait,.recipe-time,.recipe-status-favorite,.recipe-status-confirmed,.offer-expiry,.offer-conditions li,.offer-upload>span:first-child,.item-recipe-count,.item-recipe-chip,.preference-counts>div,.toggle-option,.recipe-art-symbol,.success-art,.success-art>span,.state-icon){
   background:#3c4240!important;
   border-color:#777f7a!important;
   color:#f0f1ee!important;
@@ -110,4 +117,7 @@ html[data-theme=dark] .toggle-option input:checked+.toggle-check{background:#496
 html[data-theme=dark] .progress-ring{background:conic-gradient(#a6c590 var(--progress),#3c4240 0)!important}
 html[data-theme=dark] .progress-ring>span{background:#25272a!important}
 html[data-theme=dark] .form-actions{background:#18191a!important;border-color:#545b5b!important}
+html[data-theme=dark] .theme-picker{background:#25272a}
+html[data-theme=dark] .theme-picker button:hover:not([aria-pressed=true]){background:#303337}
+html[data-theme=dark] .lock-button:hover{background:#303337}
 html[data-theme=dark] :is(.button,.text-button,.back-link,.theme-picker button,.icon-action,.inventory-save,.bank-recipe-select):focus-visible{outline:2px solid #c6e0b7!important;outline-offset:2px}

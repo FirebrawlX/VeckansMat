@@ -1,9 +1,17 @@
 @if (auth.isLoading()) {
-  <main class="auth-screen" aria-live="polite"><span class="brand-mark">✳</span><p>Öppnar familjens kokbok…</p></main>
+  <main class="auth-screen" aria-live="polite"><img class="brand-mark" src="favicon.svg?v=3" width="34" height="34" alt=""><p>Öppnar familjens kokbok…</p></main>
 } @else if (!auth.isUnlocked()) {
   <main class="auth-screen">
+    <div class="theme-picker" role="group" aria-label="Välj färgtema">
+      <button type="button" (click)="setTheme('light')" [attr.aria-pressed]="theme === 'light'" aria-label="Ljust" title="Ljust tema">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>
+      </button>
+      <button type="button" (click)="setTheme('dark')" [attr.aria-pressed]="theme === 'dark'" aria-label="Mörkt" title="Mörkt tema">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 13A8.5 8.5 0 0 1 11 3.5a8.5 8.5 0 1 0 9.5 9.5Z"/></svg>
+      </button>
+    </div>
     <section class="unlock-card" aria-labelledby="unlock-title">
-      <a class="brand" href="/" aria-label="Veckans Mat, startsida"><span class="brand-mark">✳</span><span>veckans<span class="brand-accent">mat</span></span></a>
+      <a class="brand" href="/" aria-label="Veckans Mat, startsida"><img class="brand-mark" src="favicon.svg?v=3" width="34" height="34" alt=""><span>veckans<span class="brand-accent">mat</span></span></a>
       <p class="eyebrow">FAMILJENS KOKBOK</p>
       <h1 id="unlock-title">Välkommen hem.</h1>
       <p class="muted">Lås upp era favoritrecept med familjens PIN-kod.</p>
@@ -14,36 +22,31 @@
         <button class="button button-primary button-full" type="submit" [disabled]="auth.isUnlocking()">{{ auth.isUnlocking() ? 'Kontrollerar PIN…' : 'Lås upp kokboken' }} <span aria-hidden="true">{{ auth.isUnlocking() ? '◌' : '→' }}</span></button>
       </form>
       <p class="unlock-foot">Ett litet hem för allt gott.</p>
-      <div class="theme-picker" role="group" aria-label="Välj färgtema">
-        <span>Tema</span>
-        <button type="button" (click)="setTheme('light')" [attr.aria-pressed]="theme === 'light'"><span aria-hidden="true">☼</span> Ljust</button>
-        <button type="button" (click)="setTheme('dark')" [attr.aria-pressed]="theme === 'dark'"><span aria-hidden="true">☾</span> Mörkt</button>
-      </div>
     </section>
   </main>
 } @else {
   <main class="app-shell">
     <header class="topbar">
-      <a class="brand" href="/" (click)="$event.preventDefault(); screen = 'week'" aria-label="Veckans Mat, veckoplanering"><span class="brand-mark">✳</span><span>veckans<span class="brand-accent">mat</span></span></a>
+      <a class="brand" href="/" (click)="$event.preventDefault(); screen = 'week'" aria-label="Veckans Mat, veckoplanering"><img class="brand-mark" src="favicon.svg?v=3" width="34" height="34" alt=""><span>veckans<span class="brand-accent">mat</span></span></a>
       <nav class="main-nav" aria-label="Huvudmeny"><button type="button" [class.active]="screen === 'week'" (click)="screen = 'week'" aria-label="Veckan"><span class="nav-icon" aria-hidden="true">▦</span><span class="nav-label">Veckan</span></button><button type="button" [class.active]="screen === 'shopping'" (click)="openShoppingList()" [disabled]="!shoppingList" aria-label="Inköpslista"><span class="nav-icon" aria-hidden="true">☷</span><span class="nav-label">Handla</span></button><button type="button" [class.active]="screen === 'offers'" (click)="screen = 'offers'" aria-label="Erbjudanden"><span class="nav-icon" aria-hidden="true">％</span><span class="nav-label">Erbjudanden</span></button><button type="button" [class.active]="screen === 'collection' || screen === 'ingredients' || screen === 'recipe-detail' || screen === 'new-recipe' || screen === 'saved'" (click)="screen = 'collection'" aria-label="Recept"><span class="nav-icon" aria-hidden="true">▤</span><span class="nav-label">Recept</span></button></nav>
-      <div class="topbar-side"><span class="family-label"><span class="online-dot"></span> Familjens kokbok</span><button class="text-button lock-button" type="button" (click)="lockApp()" aria-label="Lås appen" title="Lås appen"><span aria-hidden="true">♙</span><span class="lock-label">Lås</span></button></div>
+      <div class="topbar-side"><span class="family-label"><span class="online-dot"></span> Familjens kokbok</span><button class="text-button lock-button" type="button" (click)="lockApp()" aria-label="Lås appen" title="Lås appen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></svg><span class="lock-label">Lås</span></button></div>
     </header>
 
     @if (screen === 'week') {
       <section class="week-view">
-        <div class="week-heading"><div><p class="eyebrow">GOTT OM PLATS FÖR GODA IDÉER</p><h1>Vad ska vi äta?<span class="heading-spark"> ✳</span></h1><p class="muted">Planera inköpen för vecka {{ weekNumber }} ({{ weekRangeLabel }}).</p></div></div>
+        <div class="week-heading"><div><p class="eyebrow">GOTT OM PLATS FÖR GODA IDÉER</p><h1>Vad ska vi äta?</h1><p class="muted">Planera inköpen för vecka {{ weekNumber }} ({{ weekRangeLabel }}).</p></div></div>
         <div class="week-controls"><div class="week-switcher"><button type="button" (click)="shiftWeek(-1)" [disabled]="isWeekWritePending" aria-label="Föregående vecka"><span aria-hidden="true">←</span></button><span><strong>Vecka {{ weekNumber }}</strong><small>{{ weekRangeLabel }}</small></span><button type="button" (click)="shiftWeek(1)" [disabled]="isWeekWritePending" aria-label="Nästa vecka"><span aria-hidden="true">→</span></button></div><app-pantry-manager [sections]="storeSections" [currentShoppingList]="shoppingList" (shoppingListChanged)="refreshShoppingListData()"></app-pantry-manager></div><div class="week-target-note" [class.week-target-note-ready]="shoppingList" role="status"><strong>{{ shoppingList ? 'INKÖPSLISTA REDAN SKAPAD' : isUpcomingShoppingWeek ? 'INKÖP INFÖR NÄSTA VECKA' : 'INKÖP INFÖR VALD VECKA' }}</strong><span>Vecka {{ weekNumber }} · {{ weekRangeLabel }}</span><small>{{ isShoppingWeekend && !isUpcomingShoppingWeek ? 'På helgen går det bara att skapa inköpslistan för nästa vecka. Välj den veckan först.' : shoppingList ? 'Listan uppdateras inte automatiskt när planen ändras. Skapa om den från inköpslistan om det behövs; egna ändringar tas då bort.' : 'Recept och inköp planeras för datumen ovan.' }}</small></div>@if (weekError) { <p class="planner-alert" role="alert">{{ weekError }}</p> }
         @if (weekLoading || recipesLoading) { <div class="state-card" aria-live="polite"><span class="loader"></span><p>{{ weekLoading ? 'Hämtar veckans plan…' : 'Hämtar familjens recept…' }}</p></div> }
         @else if (weekError || recipesError) { <div class="state-card load-error"><span class="state-icon" aria-hidden="true">↻</span><h2>Kunde inte öppna veckan</h2><p>{{ weekError || recipesError }}</p><button class="button button-soft" type="button" (click)="loadAppData()">Försök igen</button></div> }
-        @else if (recipes.length === 0) { <div class="no-recipes-card"><div class="no-recipes-icon" aria-hidden="true">✳</div><p class="eyebrow">FÖRSTA STEGET TILL VECKANS MIDDAGAR</p><h2>Fyll kokboken med era favoriter.</h2><p>Så fort recepten finns här kan ni pussla ihop veckan och få inköpslistan färdig.</p><button class="button button-primary" type="button" (click)="startRecipe()">Lägg till ert första recept <span aria-hidden="true">→</span></button></div> }
+        @else if (recipes.length === 0) { <div class="no-recipes-card"><img class="no-recipes-icon brand-mark" src="favicon.svg?v=3" width="57" height="57" alt=""><p class="eyebrow">FÖRSTA STEGET TILL VECKANS MIDDAGAR</p><h2>Fyll kokboken med era favoriter.</h2><p>Så fort recepten finns här kan ni pussla ihop veckan och få inköpslistan färdig.</p><button class="button button-primary" type="button" (click)="startRecipe()">Lägg till ert första recept <span aria-hidden="true">→</span></button></div> }
         @else {
           @if (planDraft.length === 0) {
             <section class="preference-builder" aria-labelledby="preference-heading">
               <div class="preference-intro"><p class="eyebrow">VECKANS SMAK, PÅ ERT SÄTT</p><h2 id="preference-heading">Vad är ni sugna på?</h2><p>Välj hur många middagar och luncher veckans receptbank ska innehålla.</p></div>
-              <div class="preference-counts"><div><span>✳</span><strong>Middagar</strong><button type="button" (click)="adjustPreference('dinners', -1)" [disabled]="preferences.dinners === 0" aria-label="Färre middagar">−</button><b>{{ preferences.dinners }}</b><button type="button" (click)="adjustPreference('dinners', 1)" aria-label="Fler middagar">＋</button></div><div><span>☼</span><strong>Luncher</strong><button type="button" (click)="adjustPreference('lunch', -1)" [disabled]="preferences.lunch === 0" aria-label="Färre luncher">−</button><b>{{ preferences.lunch }}</b><button type="button" (click)="adjustPreference('lunch', 1)" aria-label="Fler luncher">＋</button></div></div>
+              <div class="preference-counts"><div><span><img src="favicon.svg?v=3" width="24" height="24" alt=""></span><strong>Middagar</strong><button type="button" (click)="adjustPreference('dinners', -1)" [disabled]="preferences.dinners === 0" aria-label="Färre middagar">−</button><b>{{ preferences.dinners }}</b><button type="button" (click)="adjustPreference('dinners', 1)" aria-label="Fler middagar">＋</button></div><div><span>☼</span><strong>Luncher</strong><button type="button" (click)="adjustPreference('lunch', -1)" [disabled]="preferences.lunch === 0" aria-label="Färre luncher">−</button><b>{{ preferences.lunch }}</b><button type="button" (click)="adjustPreference('lunch', 1)" aria-label="Fler luncher">＋</button></div></div>
               <p class="preference-tip">Tryck på − eller + för att ändra antalet.</p>
               @if (planMessage) {<p class="plan-saved-note" role="status">✓ {{ planMessage }}</p>}
-              <button class="button button-primary preference-generate" type="button" (click)="randomizeWeek()" [disabled]="planSaving || recipes.length === 0"><span aria-hidden="true">✳</span> Skapa veckans förslag <b aria-hidden="true">→</b></button>
+              <button class="button button-primary preference-generate" type="button" (click)="randomizeWeek()" [disabled]="planSaving || recipes.length === 0"><span aria-hidden="true">↻</span> Skapa veckans förslag <b aria-hidden="true">→</b></button>
             </section>
           } @else {
             <div class="bank-toolbar"><div><p class="eyebrow">{{ planAccepted ? 'VECKANS PLAN' : 'VECKANS FÖRSLAG' }}</p><h2>{{ planDraft.length }} rätter</h2><p>{{ planAccepted ? 'Bocka av efter hand som ni har ätit.' : 'Inga dagar är bestämda. Välj fritt under veckan.' }}</p></div>@if (planAccepted) {<div class="accepted-week-state"><span aria-hidden="true">✓</span>{{ eatenMealCount }} av {{ selectedDinnerCount }} ätna</div>} @else {<div class="bank-toolbar-actions"><button class="button button-soft add-lunch-button" type="button" (click)="addLunchSuggestion()" [disabled]="planSaving">＋ Lunch</button><button class="button button-soft restart-button" type="button" (click)="clearWeek()" [disabled]="planSaving">Ändra önskemål</button></div>}</div>
@@ -53,7 +56,7 @@
                   @if (planAccepted) {
                     <article class="bank-card bank-card-eaten">
                       <div class="bank-meal-side">
-                        <span class="bank-type">{{ recipe.mealKind === 'lunch' ? '☼ LUNCH' : '✳ MIDDAG' }}</span>
+                        <span class="bank-type">{{ recipe.mealKind === 'lunch' ? '☼ LUNCH' : 'MIDDAG' }}</span>
                         <span class="bank-food-icon" aria-hidden="true">{{ foodIcon(recipe.foodType) }}</span>
                         <span class="bank-food-type">{{ foodLabel(recipe.foodType) }}</span>
                       </div>
@@ -68,7 +71,7 @@
                     <article class="bank-card">
                       <div class="bank-art" [class.art-fish]="recipe.foodType === 'fish'" [class.art-vegetarian]="recipe.foodType === 'vegetarian' || recipe.foodType === 'vegan'">{{ foodIcon(recipe.foodType) }}</div>
                       <div class="bank-copy">
-                        <span class="bank-type">{{ recipe.mealKind === 'lunch' ? '☼ LUNCH' : '✳ MIDDAG' }}</span>
+                        <span class="bank-type">{{ recipe.mealKind === 'lunch' ? '☼ LUNCH' : 'MIDDAG' }}</span>
                         <span class="bank-food-icon" aria-hidden="true">{{ foodIcon(recipe.foodType) }}</span>
                         <span class="bank-food-type">{{ foodLabel(recipe.foodType) }}</span>
                         <h3>{{ recipe.title }}</h3>
@@ -143,7 +146,7 @@
           <div class="shopping-heading">
             <div>
               <p class="eyebrow">INKÖPSLISTA FÖR VECKA {{ weekNumber }} · {{ weekRangeLabel }}</p>
-              <h1>Redo för affären?<span class="heading-spark"> ✳</span></h1>
+              <h1>Redo för affären?</h1>
               <p class="muted">Allt ni behöver, samlat efter var det brukar finnas.</p>
             </div>
             <div class="shopping-progress">
@@ -261,7 +264,7 @@
               }
             </div>
           }
-          <p class="shopping-footer"><span aria-hidden="true">✳</span> En lugnare handling börjar med en färdig lista.</p>
+          <p class="shopping-footer">En lugnare handling börjar med en färdig lista.</p>
         } @else {
           <div class="no-list-card">
             <div class="no-recipes-icon" aria-hidden="true">▤</div>
@@ -275,7 +278,7 @@
     } @else if (screen === 'collection') {
       <section class="collection-view">
         <div class="collection-heading">
-          <div><p class="eyebrow">GOTT ATT KOMMA IHÅG</p><h1>Recept vi älskar<span class="heading-spark"> ✳</span></h1><p class="muted">Samlat på ett ställe, nära till hands när det är dags att laga mat.</p></div>
+          <div><p class="eyebrow">GOTT ATT KOMMA IHÅG</p><h1>Recept vi älskar</h1><p class="muted">Samlat på ett ställe, nära till hands när det är dags att laga mat.</p></div>
           <div class="collection-heading-actions"><button class="inventory-link" type="button" (click)="openIngredientInventory()"><span aria-hidden="true">☷</span> Varor & ingredienser</button><button class="button button-primary add-recipe-top" type="button" (click)="startRecipe()" aria-label="Lägg till recept" title="Lägg till recept"><span aria-hidden="true">＋</span><span class="add-recipe-label">Lägg till recept</span></button></div>
         </div>
 
@@ -284,7 +287,7 @@
         @if (recipesLoading) { <div class="state-card" aria-live="polite"><span class="loader"></span><p>Hämtar era recept…</p></div> }
         @else if (recipesError) { <div class="state-card"><span class="state-icon">↻</span><h2>Något gick fel</h2><p>{{ recipesError }}</p><button class="button button-soft" type="button" (click)="loadRecipes()">Försök igen</button></div> }
         @else if (recipes.length === 0) {
-          <div class="empty-card"><div class="empty-art" aria-hidden="true"><span class="plate">◌</span><span class="herb">✳</span><span class="little-dot"></span></div><p class="eyebrow">HÄR BÖRJAR NÅGOT GOTT</p><h2>Favoriterna väntar på sin plats.</h2><p class="muted">Spara familjens bästa vardagsrätter, söndagsmiddagar och allt däremellan.</p><button class="button button-primary" type="button" (click)="startRecipe()">Lägg till ert första recept <span aria-hidden="true">→</span></button></div>
+          <div class="empty-card"><div class="empty-art" aria-hidden="true"><img src="favicon.svg?v=3" width="72" height="72" alt=""></div><p class="eyebrow">HÄR BÖRJAR NÅGOT GOTT</p><h2>Favoriterna väntar på sin plats.</h2><p class="muted">Spara familjens bästa vardagsrätter, söndagsmiddagar och allt däremellan.</p><button class="button button-primary" type="button" (click)="startRecipe()">Lägg till ert första recept <span aria-hidden="true">→</span></button></div>
         } @else if (filteredRecipes.length === 0) { <div class="state-card"><span class="state-icon">⌕</span><h2>Inga träffar</h2><p>Prova ett annat namn eller sökord.</p></div> }
         @else {
           <div class="recipe-grid">@for (recipe of filteredRecipes; track recipe.id; let index = $index) {
@@ -294,12 +297,12 @@
             </article>
           }</div>
         }
-        <footer class="collection-footer"><span class="footer-flower">✳</span> Gjort för middagar tillsammans</footer>
+        <footer class="collection-footer">Gjort för middagar tillsammans</footer>
       </section>
     } @else if (screen === 'ingredients') {
       <section class="ingredient-inventory-view">
         <button class="back-link" type="button" (click)="screen = 'collection'"><span aria-hidden="true">←</span> Tillbaka till recepten</button>
-        <div class="inventory-heading"><div><p class="eyebrow">FAMILJENS VAROR</p><h1>Ingrediensinventarie<span class="heading-spark"> ✳</span></h1><p class="muted">Ändra namn och avdelning här, så uppdateras alla sparade förekomster.</p></div></div>
+        <div class="inventory-heading"><div><p class="eyebrow">FAMILJENS VAROR</p><h1>Ingrediensinventarie</h1><p class="muted">Ändra namn och avdelning här, så uppdateras alla sparade förekomster.</p></div></div>
         <div class="inventory-toolbar">
           <label class="search-box"><span aria-hidden="true">⌕</span><input aria-label="Sök bland varor och ingredienser" type="search" [(ngModel)]="inventorySearch" placeholder="Sök varor"></label>
           <label class="inventory-sort">Sortera
@@ -332,7 +335,7 @@
     } @else if (screen === 'new-recipe') {
       <section class="editor-view">
         <button class="back-link" type="button" (click)="screen = 'collection'"><span aria-hidden="true">←</span> Tillbaka till recepten</button>
-        <div class="editor-heading"><div><p class="eyebrow">{{ editingRecipeId ? 'UPPDATERA FAMILJENS FAVORIT' : 'EN NY FAMILJEFAVORIT' }}</p><h1>{{ editingRecipeId ? 'Redigera recept' : 'Lägg till recept' }}<span class="heading-spark"> ✳</span></h1><p class="muted">Skriv ner det goda, så hittar ni tillbaka till det.</p></div><span class="editor-illustration" aria-hidden="true">✿</span></div>
+        <div class="editor-heading"><div><p class="eyebrow">{{ editingRecipeId ? 'UPPDATERA FAMILJENS FAVORIT' : 'EN NY FAMILJEFAVORIT' }}</p><h1>{{ editingRecipeId ? 'Redigera recept' : 'Lägg till recept' }}</h1><p class="muted">Skriv ner det goda, så hittar ni tillbaka till det.</p></div><img src="favicon.svg?v=3" width="48" height="48" alt=""></div>
         <form class="recipe-form" (ngSubmit)="saveRecipe()" #recipeNgForm="ngForm">
           <section class="form-section" aria-labelledby="about-heading"><div class="section-heading"><span class="section-number">01</span><div><h2 id="about-heading">Först, vad heter rätten?</h2><p>Det räcker med det ni brukar kalla den.</p></div></div>
             <label class="field-label" for="recipe-title">Receptets namn <span class="required-mark">*</span></label><input class="text-input title-input" id="recipe-title" name="title" [(ngModel)]="recipeForm.title" required maxlength="160" placeholder="Till exempel: Mormors köttbullar">
@@ -354,7 +357,7 @@
           </section>
           @if (saveError) { <p class="form-error save-error" role="alert">{{ saveError }}</p> }
           <div class="form-actions"><button class="button button-soft" type="button" (click)="editingRecipeId && selectedRecipeDetail ? screen = 'recipe-detail' : screen = 'collection'">Avbryt</button><button class="button button-primary save-button" type="submit" [disabled]="saving"><span aria-hidden="true" [class.button-spinner]="saving">{{ saving ? '' : '✓' }}</span> {{ saving ? 'Sparar receptet…' : editingRecipeId ? 'Spara ändringar' : 'Spara receptet' }}</button></div>
-          <p class="form-note"><span aria-hidden="true">✳</span> Ett recept i taget, många goda middagar framöver.</p>
+          <p class="form-note">Ett recept i taget, många goda middagar framöver.</p>
         </form>
       </section>
     } @else if (screen === 'offers') {
@@ -364,7 +367,7 @@
         <div class="state-card" aria-live="polite"><span class="loader"></span><p>Öppnar erbjudandena…</p></div>
       }
     } @else {
-      <section class="success-view" aria-live="polite"><div class="success-art" aria-hidden="true"><span>✓</span><i>✳</i><b>✳</b></div><p class="eyebrow">SPARAT I FAMILJENS KOKBOK</p><h1>{{ savedTitle }}<br>finns nu bland era recept.</h1><p class="muted">Redo för nästa gång det är dags att laga något riktigt gott.</p><div class="success-actions"><button class="button button-primary" type="button" (click)="screen = 'collection'">Till recepten <span aria-hidden="true">→</span></button><button class="button button-soft" type="button" (click)="startRecipe()">Lägg till ett till</button></div></section>
+      <section class="success-view" aria-live="polite"><div class="success-art" aria-hidden="true"><span>✓</span></div><p class="eyebrow">SPARAT I FAMILJENS KOKBOK</p><h1>{{ savedTitle }}<br>finns nu bland era recept.</h1><p class="muted">Redo för nästa gång det är dags att laga något riktigt gott.</p><div class="success-actions"><button class="button button-primary" type="button" (click)="screen = 'collection'">Till recepten <span aria-hidden="true">→</span></button><button class="button button-soft" type="button" (click)="startRecipe()">Lägg till ett till</button></div></section>
     }
   </main>
 }
