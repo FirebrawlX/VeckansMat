@@ -1,94 +1,16 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
+import type { IngredientInventoryItem, Recipe, RecipeDraft, ShoppingList, ShoppingListItem, StoreSection, WeeklyPlan } from './family.types';
+import type { WeeklyPlanEntryInput } from '../../../shared/weekly-plan-contract';
 
-export interface RecipeIngredient {
-  id?: string;
-  name: string;
-  amount: string;
-  unit: string;
-  sectionCode?: string;
-  position?: number;
-}
-
-export interface RecipeDraft {
-  title: string;
-  mealKind: 'dinner' | 'lunch';
-  description: string;
-  prepMinutes: number | null;
-  cookMinutes: number | null;
-  servings: number | null;
-  foodType: 'meat' | 'chicken' | 'fish' | 'vegetarian' | 'vegan' | 'other';
-  difficulty: 'easy' | 'medium' | 'hard';
-  favorite: boolean;
-  kidFriendly: boolean;
-  ingredients: RecipeIngredient[];
-  steps: string[];
-}
-
-export interface Recipe extends Omit<RecipeDraft, 'steps'> {
-  id: string;
-  confirmed: boolean;
-  ingredients: RecipeIngredient[];
-  steps: RecipeStep[];
-  createdAt: number;
-  updatedAt: number;
-}
-
-export interface RecipeStep {
-  id: string;
-  instruction: string;
-  position: number;
-}
-
-export interface ShoppingListItem {
-  id: string;
-  name: string;
-  amount: string;
-  unit: string;
-  checked: boolean;
-  isOffer: boolean;
-  recipeId: string | null;
-  recipeTitles?: string[];
-  position: number;
-  sectionCode: string;
-}
-
-export interface StoreSection { code: string; name: string; position: number; }
-export interface IngredientInventoryItem {
-  name: string;
-  sectionCode: string;
-  recipeCount: number;
-  shoppingListCount: number;
-  pantryCount: number;
-}
-
-export interface ShoppingList {
-  id: string;
-  title: string;
-  createdAt: number;
-  updatedAt: number;
-  items: ShoppingListItem[];
-  sections?: StoreSection[];
-}
-
-export interface WeeklyMeal {
-  day: number;
-  recipeId: string | null;
-  recipeTitle: string | null;
-  type: 'dinner' | 'lunch';
-  eaten: boolean;
-}
-
-export interface WeeklyPlan {
-  weekStart: string;
-  updatedAt: number | null;
-  shoppingListId: string | null;
-  meals: WeeklyMeal[];
-}
+export type {
+  IngredientInventoryItem, Recipe, RecipeDraft, RecipeIngredient, RecipeStep,
+  ShoppingList, ShoppingListItem, StoreSection, WeeklyMeal, WeeklyPlan,
+} from './family.types';
 
 @Injectable({ providedIn: 'root' })
-export class RecipeApiService {
+export class FamilyApiService {
   private readonly http = inject(HttpClient);
 
   getRecipes(): Promise<Recipe[]> {
@@ -119,7 +41,7 @@ export class RecipeApiService {
     return firstValueFrom(this.http.get<WeeklyPlan>(`/api/weekly-plan?weekStart=${encodeURIComponent(weekStart)}`, { withCredentials: true }));
   }
 
-  saveWeeklyPlan(weekStart: string, meals: { recipeId: string; type: 'dinner' | 'lunch'; eaten?: boolean }[], pin?: string): Promise<WeeklyPlan> {
+  saveWeeklyPlan(weekStart: string, meals: WeeklyPlanEntryInput[], pin?: string): Promise<WeeklyPlan> {
     return firstValueFrom(this.http.put<WeeklyPlan>('/api/weekly-plan', { weekStart, meals, pin }, { withCredentials: true }));
   }
 
@@ -132,11 +54,15 @@ export class RecipeApiService {
   }
 
   createWeeklyShoppingList(weekStart: string, regenerate = false): Promise<ShoppingList> {
-    return firstValueFrom(this.http.post<ShoppingList>('/api/weekly-plan/shopping-list', { weekStart, regenerate }, { withCredentials: true }));
+    return firstValueFrom(this.http.post<ShoppingList>('/api/weekly-plan/shopping-list', { weekStart, regenerate }, {
+      withCredentials: true, headers: { 'X-Shopping-List-Groups': '1' },
+    }));
   }
 
   getShoppingList(id: string): Promise<ShoppingList> {
-    return firstValueFrom(this.http.get<ShoppingList>(`/api/shopping-lists/${encodeURIComponent(id)}`, { withCredentials: true }));
+    return firstValueFrom(this.http.get<ShoppingList>(`/api/shopping-lists/${encodeURIComponent(id)}`, {
+      withCredentials: true, headers: { 'X-Shopping-List-Groups': '1' },
+    }));
   }
 
   createRecipe(recipe: RecipeDraft): Promise<Recipe> {
@@ -181,6 +107,12 @@ export class RecipeApiService {
 
   updateShoppingItem(id: string, changes: Partial<Pick<ShoppingListItem, 'name' | 'amount' | 'unit' | 'checked' | 'sectionCode'>>): Promise<ShoppingListItem> {
     return firstValueFrom(this.http.patch<ShoppingListItem>(`/api/shopping-list-items/${encodeURIComponent(id)}`, changes, { withCredentials: true }));
+  }
+
+  checkShoppingItemGroup(listId: string, itemIds: string[], checked: boolean): Promise<{ checked: boolean }> {
+    return firstValueFrom(this.http.patch<{ checked: boolean }>(
+      `/api/shopping-lists/${encodeURIComponent(listId)}/items/check-group`, { itemIds, checked }, { withCredentials: true },
+    ));
   }
 
   deleteShoppingItem(id: string): Promise<void> {

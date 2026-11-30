@@ -27,7 +27,7 @@
     @if (screen === 'week') {
       <section class="week-view">
         <div class="week-heading"><div><p class="eyebrow">GOTT OM PLATS FÖR GODA IDÉER</p><h1>Vad ska vi äta?<span class="heading-spark"> ✳</span></h1><p class="muted">Planera inköpen för vecka {{ weekNumber }} ({{ weekRangeLabel }}).</p></div></div>
-        <div class="week-controls"><div class="week-switcher"><button type="button" (click)="shiftWeek(-1)" aria-label="Föregående vecka"><span aria-hidden="true">←</span></button><span><strong>Vecka {{ weekNumber }}</strong><small>{{ weekRangeLabel }}</small></span><button type="button" (click)="shiftWeek(1)" aria-label="Nästa vecka"><span aria-hidden="true">→</span></button></div><app-pantry-manager [sections]="storeSections" [currentShoppingList]="shoppingList" (shoppingListChanged)="refreshShoppingListData()"></app-pantry-manager></div><div class="week-target-note" [class.week-target-note-ready]="shoppingList" role="status"><strong>{{ shoppingList ? 'INKÖPSLISTA REDAN SKAPAD' : isUpcomingShoppingWeek ? 'INKÖP INFÖR NÄSTA VECKA' : 'INKÖP INFÖR VALD VECKA' }}</strong><span>Vecka {{ weekNumber }} · {{ weekRangeLabel }}</span><small>{{ isShoppingWeekend && !isUpcomingShoppingWeek ? 'På helgen går det bara att skapa inköpslistan för nästa vecka. Välj den veckan först.' : shoppingList ? 'Den sparade listan gäller veckan ovan. Öppna den i stället för att skapa en ny.' : 'Recept och inköp planeras för datumen ovan.' }}</small></div>@if (weekError) { <p class="planner-alert" role="alert">{{ weekError }}</p> }
+        <div class="week-controls"><div class="week-switcher"><button type="button" (click)="shiftWeek(-1)" [disabled]="isWeekWritePending" aria-label="Föregående vecka"><span aria-hidden="true">←</span></button><span><strong>Vecka {{ weekNumber }}</strong><small>{{ weekRangeLabel }}</small></span><button type="button" (click)="shiftWeek(1)" [disabled]="isWeekWritePending" aria-label="Nästa vecka"><span aria-hidden="true">→</span></button></div><app-pantry-manager [sections]="storeSections" [currentShoppingList]="shoppingList" (shoppingListChanged)="refreshShoppingListData()"></app-pantry-manager></div><div class="week-target-note" [class.week-target-note-ready]="shoppingList" role="status"><strong>{{ shoppingList ? 'INKÖPSLISTA REDAN SKAPAD' : isUpcomingShoppingWeek ? 'INKÖP INFÖR NÄSTA VECKA' : 'INKÖP INFÖR VALD VECKA' }}</strong><span>Vecka {{ weekNumber }} · {{ weekRangeLabel }}</span><small>{{ isShoppingWeekend && !isUpcomingShoppingWeek ? 'På helgen går det bara att skapa inköpslistan för nästa vecka. Välj den veckan först.' : shoppingList ? 'Listan uppdateras inte automatiskt när planen ändras. Skapa om den från inköpslistan om det behövs; egna ändringar tas då bort.' : 'Recept och inköp planeras för datumen ovan.' }}</small></div>@if (weekError) { <p class="planner-alert" role="alert">{{ weekError }}</p> }
         @if (weekLoading || recipesLoading) { <div class="state-card" aria-live="polite"><span class="loader"></span><p>{{ weekLoading ? 'Hämtar veckans plan…' : 'Hämtar familjens recept…' }}</p></div> }
         @else if (weekError || recipesError) { <div class="state-card load-error"><span class="state-icon" aria-hidden="true">↻</span><h2>Kunde inte öppna veckan</h2><p>{{ weekError || recipesError }}</p><button class="button button-soft" type="button" (click)="loadAppData()">Försök igen</button></div> }
         @else if (recipes.length === 0) { <div class="no-recipes-card"><div class="no-recipes-icon" aria-hidden="true">✳</div><p class="eyebrow">FÖRSTA STEGET TILL VECKANS MIDDAGAR</p><h2>Fyll kokboken med era favoriter.</h2><p>Så fort recepten finns här kan ni pussla ihop veckan och få inköpslistan färdig.</p><button class="button button-primary" type="button" (click)="startRecipe()">Lägg till ert första recept <span aria-hidden="true">→</span></button></div> }
@@ -54,7 +54,7 @@
               <button class="button button-primary preference-generate" type="button" (click)="randomizeWeek()" [disabled]="planSaving || recipes.length === 0"><span aria-hidden="true">✳</span> Skapa veckans förslag <b aria-hidden="true">→</b></button>
             </section>
           } @else {
-            <div class="bank-toolbar"><div><p class="eyebrow">{{ planAccepted ? 'VECKANS PLAN' : 'VECKANS FÖRSLAG' }}</p><h2>{{ planDraft.length }} rätter</h2><p>{{ planAccepted ? 'Bocka av efter hand som ni har ätit.' : 'Inga dagar är bestämda. Välj fritt under veckan.' }}</p></div>@if (planAccepted) {<div class="accepted-week-state"><span aria-hidden="true">✓</span>{{ eatenMealCount }} av {{ selectedDinnerCount }} ätna</div>} @else {<div class="bank-toolbar-actions"><button class="button button-soft add-lunch-button" type="button" (click)="addLunchSuggestion()">＋ Lunch</button><button class="button button-soft restart-button" type="button" (click)="clearWeek()">Ändra önskemål</button></div>}</div>
+            <div class="bank-toolbar"><div><p class="eyebrow">{{ planAccepted ? 'VECKANS PLAN' : 'VECKANS FÖRSLAG' }}</p><h2>{{ planDraft.length }} rätter</h2><p>{{ planAccepted ? 'Bocka av efter hand som ni har ätit.' : 'Inga dagar är bestämda. Välj fritt under veckan.' }}</p></div>@if (planAccepted) {<div class="accepted-week-state"><span aria-hidden="true">✓</span>{{ eatenMealCount }} av {{ selectedDinnerCount }} ätna</div>} @else {<div class="bank-toolbar-actions"><button class="button button-soft add-lunch-button" type="button" (click)="addLunchSuggestion()" [disabled]="planSaving">＋ Lunch</button><button class="button button-soft restart-button" type="button" (click)="clearWeek()" [disabled]="planSaving">Ändra önskemål</button></div>}</div>
             <div class="bank-grid" [class.bank-grid-accepted]="planAccepted">
               @for (entry of planDraft; track entry.recipeId; let i = $index) {
                 @if (recipeFor(entry); as recipe) {
@@ -86,14 +86,14 @@
                           @if (recipe.kidFriendly) {<span title="Barnvänligt" aria-label="Barnvänligt">☺ Barnvänligt</span>}
                         </div>
                       </div>
-                      <button class="bank-type-toggle" type="button" (click)="randomizeEntry(i)" [attr.aria-label]="'Byt förslag för ' + recipe.title" title="Byt till ett annat förslag">↻</button>
-                      <button class="bank-remove" type="button" (click)="removePlanEntry(i)" [attr.aria-label]="'Ta bort ' + recipe.title">×</button>
+                      <button class="bank-type-toggle" type="button" (click)="randomizeEntry(i)" [disabled]="planSaving" [attr.aria-label]="'Byt förslag för ' + recipe.title" title="Byt till ett annat förslag">↻</button>
+                      <button class="bank-remove" type="button" (click)="removePlanEntry(i)" [disabled]="planSaving" [attr.aria-label]="'Ta bort ' + recipe.title">×</button>
                     </article>
                   }
                 }
               }
             </div>
-            @if (planAccepted) {<div class="accepted-plan-caption"><span aria-hidden="true">🔒</span><span>Förslagen är godkända och ligger kvar hela veckan.</span><button class="plan-edit-unlock" type="button" (click)="planUnlockOpen = !planUnlockOpen; weekError = ''; planUnlockPin = ''">Ändra plan</button>@if (planMessage) {<span class="plan-saved-note" role="status">✓ {{ planMessage }}</span>}</div>@if (planUnlockOpen) {<form class="plan-unlock-form" (ngSubmit)="unlockPlanEditing()"><label for="plan-unlock-pin">Ange familjens PIN för att ändra veckans plan.</label><input id="plan-unlock-pin" name="planUnlockPin" type="password" inputmode="numeric" autocomplete="off" pattern="[0-9]{8,12}" maxlength="12" required [(ngModel)]="planUnlockPin" placeholder="8–12 siffror"><button class="button button-soft" type="button" (click)="cancelPlanUnlock()">Avbryt</button><button class="button button-primary" type="submit" [disabled]="planUnlocking || planUnlockPin.length < 8 || planUnlockPin.length > 12">{{ planUnlocking ? 'Kontrollerar…' : 'Lås upp' }}</button></form>}} @else {<div class="bank-actions"><button class="button button-soft" type="button" (click)="randomizeWeek()">↻ Nytt veckoförslag</button><button class="button button-soft cancel-plan-edit" type="button" (click)="cancelPlanEditing()">Avbryt ändringar</button><button class="button button-primary" type="button" (click)="savePlan()" [disabled]="planSaving"><span aria-hidden="true" [class.button-spinner]="planSaving">{{ planSaving ? '' : '✓' }}</span>{{ planSaving ? 'Godkänner…' : isPlanDirty ? 'Godkänn ändringarna' : 'Godkänn planen igen' }}</button>@if (planMessage) {<span class="plan-saved-note" role="status">✓ {{ planMessage }}</span>}</div>}
+            @if (planAccepted) {<div class="accepted-plan-caption"><span aria-hidden="true">🔒</span><span>Förslagen är godkända och ligger kvar hela veckan.</span><button class="plan-edit-unlock" type="button" (click)="planUnlockOpen = !planUnlockOpen; weekError = ''; planUnlockPin = ''">Ändra plan</button>@if (planMessage) {<span class="plan-saved-note" role="status">✓ {{ planMessage }}</span>}</div>@if (planUnlockOpen) {<form class="plan-unlock-form" (ngSubmit)="unlockPlanEditing()"><label for="plan-unlock-pin">Ange familjens PIN för att ändra veckans plan.</label><input id="plan-unlock-pin" name="planUnlockPin" type="password" inputmode="numeric" autocomplete="off" pattern="[0-9]{8,12}" maxlength="12" required [(ngModel)]="planUnlockPin" placeholder="8–12 siffror"><button class="button button-soft" type="button" (click)="cancelPlanUnlock()">Avbryt</button><button class="button button-primary" type="submit" [disabled]="planUnlocking || planUnlockPin.length < 8 || planUnlockPin.length > 12">{{ planUnlocking ? 'Kontrollerar…' : 'Lås upp' }}</button></form>}} @else {<div class="bank-actions"><button class="button button-soft" type="button" (click)="randomizeWeek()" [disabled]="planSaving">↻ Nytt veckoförslag</button><button class="button button-soft cancel-plan-edit" type="button" (click)="cancelPlanEditing()" [disabled]="planSaving">Avbryt ändringar</button><button class="button button-primary" type="button" (click)="savePlan()" [disabled]="planSaving"><span aria-hidden="true" [class.button-spinner]="planSaving">{{ planSaving ? '' : '✓' }}</span>{{ planSaving ? 'Godkänner…' : isPlanDirty ? 'Godkänn ändringarna' : 'Godkänn planen igen' }}</button>@if (planMessage) {<span class="plan-saved-note" role="status">✓ {{ planMessage }}</span>}</div>}
             @if (shoppingList) {<button class="button button-soft week-shopping-open" type="button" (click)="openShoppingList()">Öppna inköpslistan <span aria-hidden="true">→</span></button>} @else {<button class="summary-generate bank-shopping" type="button" (click)="generateShoppingList()" [disabled]="isPlanDirty || listGenerating"><span aria-hidden="true">▤</span><span>Skapa inköpslista<small>{{ isPlanDirty ? 'Spara receptbanken först' : 'Samla ingredienserna' }}</small></span><b aria-hidden="true">→</b></button>}
           }
         }
@@ -172,6 +172,7 @@
             </button>
           </form>
           @if (shoppingItemError) {<p class="planner-alert" role="alert">{{ shoppingItemError }}</p>}
+          @if (groupedListNeedsRefresh) {<button class="button button-soft" type="button" (click)="refreshShoppingListData()">Hämta listan igen</button>}
           @if (shoppingItemMessage) {<p class="inline-success" role="status">✓ {{ shoppingItemMessage }}</p>}
           @if (shoppingList.items.length === 0) {
             <div class="state-card"><h2>Listan blev tom</h2><p>De valda recepten saknar ingredienser. Lägg till dem i recepten och skapa listan igen.</p></div>
@@ -183,8 +184,8 @@
                   <ul>
                     @for (item of aisle.items; track item.id) {
                       <li [class.item-checked]="item.checked">
-                        <button class="item-check" type="button" [attr.aria-pressed]="item.checked" [attr.aria-label]="(item.checked ? 'Markera ' : 'Markera som klar: ') + item.name" (click)="toggleShoppingItem(item)">{{ item.checked ? '✓' : '' }}</button>
-                        @if (editingShoppingItemId === item.id) {
+                        <button class="item-check" type="button" [disabled]="togglingShoppingItemIds.has(item.id) || (!!item.sourceItems && (groupedListNeedsRefresh || !!savingShoppingItemId || !!deletingShoppingItemId || !!savingItemSectionId))" [attr.aria-pressed]="item.checked" [attr.aria-label]="(item.checked ? 'Markera ' : 'Markera som klar: ') + item.name" (click)="toggleShoppingItem(item)">{{ item.checked ? '✓' : '' }}</button>
+                        @if (!item.sourceItems && editingShoppingItemId === item.id) {
                           <span class="item-copy item-edit-fields">
                             <input class="text-input" [name]="'editItemName' + item.id" aria-label="Varans namn" [(ngModel)]="editingShoppingItemDraft.name">
                             <input class="text-input" [name]="'editItemAmount' + item.id" aria-label="Mängd" [(ngModel)]="editingShoppingItemDraft.amount">
@@ -207,18 +208,55 @@
                               </span>
                             }
                           </span>
-                          @if (editingSectionItemId === item.id) {
-                            <select class="section-select" [name]="'itemSection' + item.id" [attr.aria-label]="'Butiksavdelning för ' + item.name" [ngModel]="item.sectionCode" (ngModelChange)="setItemSection(item, $event)" [disabled]="savingItemSectionId === item.id">
-                              <option value="">Oplacerad</option>
-                              @for (section of storeSections; track section.code) {<option [value]="section.code">{{ section.name }}</option>}
-                            </select>
+                          @if (item.sourceItems) {
+                            <button class="button" type="button" [disabled]="groupedListNeedsRefresh || togglingShoppingItemIds.has(item.id)" [attr.aria-expanded]="expandedShoppingItemId === item.id" [attr.aria-label]="(expandedShoppingItemId === item.id ? 'Dölj rader för ' : 'Visa rader för ') + item.name" (click)="expandedShoppingItemId = expandedShoppingItemId === item.id ? null : item.id">
+                              {{ expandedShoppingItemId === item.id ? 'Dölj rader' : 'Visa rader' }}
+                            </button>
                           } @else {
-                            <button class="section-pill" type="button" (click)="toggleSectionEditor(item)" [disabled]="savingItemSectionId === item.id" [attr.aria-label]="item.sectionCode ? sectionName(item.sectionCode) : 'Välj butiksavdelning'" [title]="item.sectionCode ? sectionName(item.sectionCode) : 'Välj butiksavdelning'">{{ item.sectionCode ? '···' : '＋' }}</button>
+                            @if (editingSectionItemId === item.id) {
+                              <select class="section-select" [name]="'itemSection' + item.id" [attr.aria-label]="'Butiksavdelning för ' + item.name" [ngModel]="item.sectionCode" (ngModelChange)="setItemSection(item, $event)" [disabled]="savingItemSectionId === item.id">
+                                <option value="">Oplacerad</option>
+                                @for (section of storeSections; track section.code) {<option [value]="section.code">{{ section.name }}</option>}
+                              </select>
+                            } @else {
+                              <button class="section-pill" type="button" (click)="toggleSectionEditor(item)" [disabled]="savingItemSectionId === item.id" [attr.aria-label]="item.sectionCode ? sectionName(item.sectionCode) : 'Välj butiksavdelning'" [title]="item.sectionCode ? sectionName(item.sectionCode) : 'Välj butiksavdelning'">{{ item.sectionCode ? '···' : '＋' }}</button>
+                            }
+                            <button class="icon-action" type="button" (click)="editShoppingItem(item); $event.stopPropagation()" [attr.aria-label]="'Redigera ' + item.name" title="Redigera">✎</button>
                           }
-                          <button class="icon-action" type="button" (click)="editShoppingItem(item); $event.stopPropagation()" [attr.aria-label]="'Redigera ' + item.name" title="Redigera">✎</button>
                         }
-                        <button class="icon-action danger-action" type="button" (click)="deleteShoppingItem(item)" [disabled]="deletingShoppingItemId === item.id" [attr.aria-label]="'Ta bort ' + item.name" title="Ta bort">{{ deletingShoppingItemId === item.id ? '…' : '×' }}</button>
+                        @if (!item.sourceItems) {
+                          <button class="icon-action danger-action" type="button" (click)="deleteShoppingItem(item)" [disabled]="deletingShoppingItemId === item.id" [attr.aria-label]="'Ta bort ' + item.name" title="Ta bort">{{ deletingShoppingItemId === item.id ? '…' : '×' }}</button>
+                        }
                       </li>
+                      @if (item.sourceItems && expandedShoppingItemId === item.id) {
+                        @for (source of item.sourceItems; track source.id) {
+                          <li>
+                            @if (editingShoppingItemId === source.id) {
+                              <span class="item-copy item-edit-fields">
+                                <input class="text-input" [name]="'editSourceName' + source.id" aria-label="Radens namn" [(ngModel)]="editingShoppingItemDraft.name">
+                                <input class="text-input" [name]="'editSourceAmount' + source.id" aria-label="Radens mängd" [(ngModel)]="editingShoppingItemDraft.amount">
+                                <input class="text-input" [name]="'editSourceUnit' + source.id" aria-label="Radens enhet" [(ngModel)]="editingShoppingItemDraft.unit">
+                                <button class="button button-primary item-save-button" type="button" (click)="saveShoppingItem(source, true)" [disabled]="!!savingShoppingItemId || !!deletingShoppingItemId || !!savingItemSectionId || togglingShoppingItemIds.has(item.id)">Spara</button>
+                              </span>
+                            } @else {
+                              <span class="item-copy">
+                                <span class="item-main"><strong>{{ source.name }}</strong> <small class="item-amount">{{ source.amount }} {{ source.unit }}</small></span>
+                                <small>{{ source.recipeTitles?.join(', ') }}{{ source.isOffer ? ' · Erbjudande' : '' }}</small>
+                              </span>
+                              @if (editingSectionItemId === source.id) {
+                                <select class="section-select" [name]="'sourceSection' + source.id" [attr.aria-label]="'Butiksavdelning för raden ' + source.name" [ngModel]="source.sectionCode" (ngModelChange)="setItemSection(source, $event, true)" [disabled]="!!savingShoppingItemId || !!deletingShoppingItemId || !!savingItemSectionId || togglingShoppingItemIds.has(item.id)">
+                                  <option value="">Oplacerad</option>
+                                  @for (section of storeSections; track section.code) {<option [value]="section.code">{{ section.name }}</option>}
+                                </select>
+                              } @else {
+                                <button class="section-pill" type="button" (click)="toggleSectionEditor(source)" [attr.aria-label]="'Välj butiksavdelning för raden ' + source.name" [disabled]="!!savingShoppingItemId || !!deletingShoppingItemId || !!savingItemSectionId || togglingShoppingItemIds.has(item.id)">{{ source.sectionCode || '＋' }}</button>
+                              }
+                              <button class="icon-action" type="button" (click)="editShoppingItem(source)" [attr.aria-label]="'Redigera raden ' + source.name + ' ' + (source.recipeTitles?.join(', ') || '')" [disabled]="!!savingShoppingItemId || !!deletingShoppingItemId || !!savingItemSectionId || togglingShoppingItemIds.has(item.id)">✎</button>
+                            }
+                            <button class="icon-action danger-action" type="button" (click)="deleteShoppingItem(source, true)" [attr.aria-label]="'Ta bort raden ' + source.name + ' ' + (source.recipeTitles?.join(', ') || '')" [disabled]="!!savingShoppingItemId || !!deletingShoppingItemId || !!savingItemSectionId || togglingShoppingItemIds.has(item.id)">×</button>
+                          </li>
+                        }
+                      }
                     }
                   </ul>
                 </section>

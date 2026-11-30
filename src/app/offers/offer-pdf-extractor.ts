@@ -1,6 +1,6 @@
 import { extractTextItems, getDocumentProxy } from 'unpdf';
 import type { OfferExtractionConfidence } from './offer.types';
-import { parseCoopPriceToken } from './coop-price';
+import { parseCoopPriceToken } from '../../../shared/coop-price';
 
 const MAX_FILE_SIZE = 15 * 1024 * 1024;
 const MAX_PAGE_COUNT = 30;

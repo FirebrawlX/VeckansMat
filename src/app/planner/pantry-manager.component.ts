@@ -1,6 +1,6 @@
 import { ChangeDetectorRef, Component, EventEmitter, HostBinding, Input, Output, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { RecipeApiService, ShoppingList, StoreSection } from '../recipe-api.service';
+import { FamilyApiService, ShoppingList, StoreSection } from '../core/family-api.service';
 import { PantryApiService } from './pantry-api.service';
 import { PantryItem } from './pantry.types';
 
@@ -21,7 +21,7 @@ export class PantryManagerComponent {
   @Output() shoppingListChanged = new EventEmitter<void>();
 
   private readonly api = inject(PantryApiService);
-  private readonly shoppingApi = inject(RecipeApiService);
+  private readonly shoppingApi = inject(FamilyApiService);
   private readonly changeDetector = inject(ChangeDetectorRef);
 
   items: PantryItem[] = [];

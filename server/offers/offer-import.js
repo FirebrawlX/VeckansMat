@@ -1,4 +1,4 @@
-import { parseCoopPriceToken } from '../src/app/offers/coop-price.ts';
+import { parseCoopPriceToken } from '../../shared/coop-price.ts';
 
 const MODEL = '@cf/meta/llama-3.2-3b-instruct';
 const MAX_PAGES = 30;

@@ -1,18 +1,18 @@
 import { ChangeDetectorRef, Component, effect, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { HlmButtonImports } from '@spartan-ng/helm/button';
-import { AuthService } from './auth.service';
-import { IngredientInventoryItem, RecipeApiService, Recipe, RecipeDraft, RecipeIngredient, ShoppingList, ShoppingListItem, StoreSection, WeeklyPlan } from './recipe-api.service';
-import { getShoppingWeekStart } from './week-date';
+import { AuthService } from './core/auth.service';
+import { IngredientInventoryItem, FamilyApiService, Recipe, RecipeDraft, RecipeIngredient, ShoppingList, ShoppingListItem, StoreSection, WeeklyPlan } from './core/family-api.service';
+import { getShoppingWeekStart } from './core/week-date';
 import { OffersPageComponent } from './offers/offers-page.component';
 import { PantryManagerComponent } from './planner/pantry-manager.component';
+import { buildWeeklySuggestions } from './planner/weekly-suggestions';
+import type { PlanEntry } from './planner/weekly-suggestions';
 
-export { getShoppingWeekStart } from './week-date';
+export { getShoppingWeekStart } from './core/week-date';
 
 const DAY_NAMES = ['Måndag', 'Tisdag', 'Onsdag', 'Torsdag', 'Fredag', 'Lördag', 'Söndag'];
 type RecipeForm = RecipeDraft;
-type MealType = 'dinner' | 'lunch';
-type PlanEntry = { recipeId: string; type: MealType; eaten: boolean };
 type IngredientInventoryDraft = IngredientInventoryItem & { originalName: string; originalSectionCode: string };
 
 function withDeadline<T>(request: Promise<T>, milliseconds: number): Promise<T> {
@@ -59,7 +59,7 @@ export class App {
   private readonly changeDetector = inject(ChangeDetectorRef);
   readonly dayNames = DAY_NAMES;
   readonly shortDayNames = ['Mån', 'Tis', 'Ons', 'Tor', 'Fre', 'Lör', 'Sön'];
-  private readonly recipesApi = inject(RecipeApiService);
+  private readonly familyApi = inject(FamilyApiService);
   pin = '';
   recipes: Recipe[] = [];
   recipesLoading = false;
@@ -95,6 +95,8 @@ export class App {
   shoppingItemMessage = '';
   shoppingItemSaving = false;
   editingShoppingItemId: string | null = null;
+  expandedShoppingItemId: string | null = null;
+  groupedListNeedsRefresh = false;
   editingShoppingItemDraft = { name: '', amount: '', unit: '' };
   filter = '';
   storeSections: StoreSection[] = [{ code: 'A', name: 'Frukt & grönt', position: 0 }];
@@ -118,6 +120,7 @@ export class App {
   recipeUnlocking = false;
   confirmingRecipeId: string | null = null;
   deletingShoppingItemId: string | null = null;
+  togglingShoppingItemIds = new Set<string>();
   savingShoppingItemId: string | null = null;
   savingItemSectionId: string | null = null;
   editingSectionItemId: string | null = null;
@@ -131,6 +134,10 @@ export class App {
 
   private refreshView(): void {
     this.changeDetector.markForCheck();
+  }
+
+  get isWeekWritePending(): boolean {
+    return this.planSaving || this.planUnlocking || this.listGenerating || this.eatenUpdatingIndex !== null;
   }
 
   get isPlanDirty(): boolean {
@@ -237,14 +244,14 @@ export class App {
     await Promise.all([this.loadRecipes(), this.loadWeek(), this.loadStoreSections(), this.loadIngredientInventory()]);
   }
 
-  async loadStoreSections(): Promise<void> { try { this.storeSections = await this.recipesApi.getStoreSections(); this.sectionDraft = this.storeSections.map((section) => ({ ...section })); } catch { this.sectionError = 'Avdelningarna kunde inte hämtas.'; } finally { this.refreshView(); } }
+  async loadStoreSections(): Promise<void> { try { this.storeSections = await this.familyApi.getStoreSections(); this.sectionDraft = this.storeSections.map((section) => ({ ...section })); } catch { this.sectionError = 'Avdelningarna kunde inte hämtas.'; } finally { this.refreshView(); } }
 
   async loadIngredientInventory(): Promise<void> {
     this.inventoryLoading = true;
     this.inventoryError = '';
     this.refreshView();
     try {
-      this.ingredientInventory = (await this.recipesApi.getIngredientInventory()).map((item) => ({
+      this.ingredientInventory = (await this.familyApi.getIngredientInventory()).map((item) => ({
         ...item,
         originalName: item.name,
         originalSectionCode: item.sectionCode,
@@ -259,29 +266,47 @@ export class App {
 
   async refreshShoppingListData(): Promise<void> {
     if (!this.shoppingList) return;
+    const listId = this.shoppingList.id;
+    const requestId = this.weekLoadGeneration;
     try {
-      this.shoppingList = await this.recipesApi.getShoppingList(this.shoppingList.id);
+      const list = await this.familyApi.getShoppingList(listId);
+      if (this.shoppingList?.id === listId && this.weekLoadGeneration === requestId) {
+        this.shoppingList = list;
+        if (this.groupedListNeedsRefresh) {
+          this.groupedListNeedsRefresh = false;
+          this.shoppingItemError = '';
+        }
+      }
     } catch {
-      this.shoppingItemError = 'Veckans inköpslista kunde inte uppdateras just nu.';
+      if (this.shoppingList?.id === listId && this.weekLoadGeneration === requestId) {
+        this.shoppingItemError = 'Veckans inköpslista kunde inte uppdateras just nu.';
+      }
     } finally {
       this.refreshView();
     }
   }
   addStoreSection(): void { const used = new Set(this.sectionDraft.map((s) => s.code)); const code = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').find((letter) => !used.has(letter)); if (code) this.sectionDraft.push({ code, name: '', position: this.sectionDraft.length }); }
   moveStoreSection(index: number, offset: number): void { const target = index + offset; if (target < 0 || target >= this.sectionDraft.length) return; [this.sectionDraft[index], this.sectionDraft[target]] = [this.sectionDraft[target], this.sectionDraft[index]]; }
-  async saveStoreSections(): Promise<void> { this.sectionSaving = true; this.sectionError = ''; this.sectionMessage = ''; try { this.storeSections = await this.recipesApi.saveStoreSections(this.sectionDraft.map((s, position) => ({ ...s, name: s.name.trim(), position }))); this.sectionDraft = this.storeSections.map((s) => ({ ...s })); this.sectionMessage = 'Butiksavdelningarna är sparade.'; } catch { this.sectionError = 'Avdelningarna kunde inte sparas. Kontrollera namn och unika bokstäver. Flytta först varor och ingredienser från en avdelning du vill ta bort.'; } finally { this.sectionSaving = false; this.refreshView(); } }
+  async saveStoreSections(): Promise<void> { this.sectionSaving = true; this.sectionError = ''; this.sectionMessage = ''; try { this.storeSections = await this.familyApi.saveStoreSections(this.sectionDraft.map((s, position) => ({ ...s, name: s.name.trim(), position }))); this.sectionDraft = this.storeSections.map((s) => ({ ...s })); this.sectionMessage = 'Butiksavdelningarna är sparade.'; } catch { this.sectionError = 'Avdelningarna kunde inte sparas. Kontrollera namn och unika bokstäver. Flytta först varor och ingredienser från en avdelning du vill ta bort.'; } finally { this.sectionSaving = false; this.refreshView(); } }
 
   async loadWeek(): Promise<void> {
     const requestId = ++this.weekLoadGeneration;
     this.weekLoading = true;
     this.shoppingList = null;
+    this.groupedListNeedsRefresh = false;
+    this.shoppingItemError = '';
+    this.shoppingItemMessage = '';
+    this.expandedShoppingItemId = null;
+    this.editingShoppingItemId = null;
+    this.editingSectionItemId = null;
     this.archivedShoppingListUnlocked = false;
     this.weekError = '';
     this.refreshView();
     try {
       const { plan, shoppingList } = await withDeadline((async () => {
-        const plan = await this.recipesApi.getWeeklyPlan(this.weekStart);
-        const shoppingList = plan.shoppingListId ? await this.recipesApi.getShoppingList(plan.shoppingListId) : null;
+        const plan = await this.familyApi.getWeeklyPlan(this.weekStart);
+        if (requestId !== this.weekLoadGeneration) return { plan, shoppingList: null };
+        const shoppingList = plan.shoppingListId ? await this.familyApi.getShoppingList(plan.shoppingListId) : null;
         return { plan, shoppingList };
       })(), 9000);
       if (requestId !== this.weekLoadGeneration) return;
@@ -302,6 +327,7 @@ export class App {
   }
 
   shiftWeek(offset: number): void {
+    if (this.isWeekWritePending) return;
     if (this.isPlanDirty && !window.confirm('Du har osparade ändringar. Vill du lämna veckan ändå?')) return;
     const next = this.parseWeekStart();
     next.setDate(next.getDate() + offset * 7);
@@ -319,6 +345,7 @@ export class App {
   }
 
   async savePlan(): Promise<void> {
+    if (this.isWeekWritePending) return;
     if (!this.isPlanDirty) {
       this.planAccepted = true;
       this.planEditPin = '';
@@ -332,14 +359,19 @@ export class App {
     this.weekError = '';
     this.planMessage = '';
     try {
-      this.weeklyPlan = await this.recipesApi.saveWeeklyPlan(this.weekStart, this.planDraft, this.planEditPin || undefined);
+      this.weeklyPlan = await this.familyApi.saveWeeklyPlan(this.weekStart, this.planDraft, this.planEditPin || undefined);
       this.savedRecipeIds = this.planDraft.map((meal) => ({ ...meal }));
       this.planAccepted = true;
       this.planEditPin = '';
       this.planUnlockOpen = false;
       this.planUnlockPin = '';
-      this.shoppingList = null;
-      this.planMessage = 'Veckans förslag är godkända.';
+      if (this.shoppingList?.id !== this.weeklyPlan.shoppingListId) this.shoppingList = null;
+      this.planMessage = this.weeklyPlan.shoppingListId
+        ? 'Planen är sparad. Inköpslistan är oförändrad.'
+        : 'Veckans förslag är godkända.';
+      if (this.weeklyPlan.shoppingListId && !this.shoppingList) {
+        this.weekError = 'Planen är sparad, men inköpslistan måste hämtas igen. Försök igen.';
+      }
     } catch {
       this.weekError = 'Veckans val kunde inte sparas. Försök igen.';
     } finally {
@@ -349,11 +381,11 @@ export class App {
   }
 
   async unlockPlanEditing(): Promise<void> {
-    if (!/^\d{8,12}$/.test(this.planUnlockPin) || this.planUnlocking) return;
+    if (!/^\d{8,12}$/.test(this.planUnlockPin) || this.isWeekWritePending) return;
     this.planUnlocking = true;
     this.weekError = '';
     try {
-      await this.recipesApi.unlockWeeklyPlan(this.planUnlockPin);
+      await this.familyApi.unlockWeeklyPlan(this.planUnlockPin);
       this.planEditPin = this.planUnlockPin;
       this.planUnlockPin = '';
       this.planUnlockOpen = false;
@@ -373,6 +405,7 @@ export class App {
   }
 
   async cancelPlanEditing(): Promise<void> {
+    if (this.planSaving) return;
     this.planDraft = this.savedRecipeIds.map((entry) => ({ ...entry }));
     this.planAccepted = true;
     this.planEditPin = '';
@@ -380,54 +413,35 @@ export class App {
     this.planUnlockPin = '';
     this.planMessage = '';
     this.weekError = '';
-    if (this.weeklyPlan?.shoppingListId) {
+    if (this.weeklyPlan?.shoppingListId && this.shoppingList?.id !== this.weeklyPlan.shoppingListId) {
+      const weekStart = this.weekStart;
+      const requestId = this.weekLoadGeneration;
       try {
-        this.shoppingList = await this.recipesApi.getShoppingList(this.weeklyPlan.shoppingListId);
+        const list = await this.familyApi.getShoppingList(this.weeklyPlan.shoppingListId);
+        if (this.weekStart === weekStart && this.weekLoadGeneration === requestId) this.shoppingList = list;
       } catch {
-        this.shoppingList = null;
+        if (this.weekStart === weekStart && this.weekLoadGeneration === requestId) {
+          this.shoppingList = null;
+          this.weekError = 'Inköpslistan kunde inte hämtas. Försök igen.';
+        }
       }
     }
     this.refreshView();
   }
 
   randomizeWeek(): void {
+    if (this.planSaving) return;
     if (!this.recipes.length) return;
-    const picked: PlanEntry[] = [];
-    const used = new Set<string>();
-    const choose = (predicate: (recipe: Recipe) => boolean, type: MealType, score: (recipe: Recipe) => number = () => 0): boolean => {
-      const candidates = this.recipes.filter((recipe) => !used.has(recipe.id) && predicate(recipe));
-      if (!candidates.length) return false;
-      const topScore = Math.max(...candidates.map(score));
-      const bestCandidates = candidates.filter((recipe) => score(recipe) === topScore);
-      const recipe = bestCandidates[Math.floor(Math.random() * bestCandidates.length)];
-      used.add(recipe.id);
-      picked.push({ recipeId: recipe.id, type, eaten: false });
-      return true;
-    };
-    const categoryNeeds: [Recipe['foodType'][], number][] = [
-      [['chicken'], this.preferences.chicken], [['meat'], this.preferences.meat], [['fish'], this.preferences.fish], [['vegetarian', 'vegan'], this.preferences.vegetarian],
-    ];
-    const dinnersAlready = () => picked.filter((entry) => entry.type === 'dinner').length;
-    const easyAlready = () => picked.filter((entry) => entry.type === 'dinner' && this.recipeFor(entry)?.difficulty === 'easy').length;
-    const kidAlready = () => picked.filter((entry) => entry.type === 'dinner' && this.recipeFor(entry)?.kidFriendly).length;
-    const favoriteAlready = () => picked.filter((entry) => this.recipeFor(entry)?.favorite).length;
-    const metadataScore = (recipe: Recipe) => Number(recipe.difficulty === 'easy' && easyAlready() < this.preferences.easy) + Number(recipe.kidFriendly && kidAlready() < this.preferences.kidFriendly) + Number(recipe.favorite && favoriteAlready() < this.preferences.favorites);
-    for (const [types, count] of categoryNeeds) for (let i = 0; i < count && dinnersAlready() < this.preferences.dinners; i++) choose((recipe) => recipe.mealKind === 'dinner' && types.includes(recipe.foodType), 'dinner', metadataScore);
-    while (dinnersAlready() < this.preferences.dinners && choose((recipe) => recipe.mealKind === 'dinner', 'dinner', metadataScore)) { /* fill requested dinner count */ }
-    for (let i = 0; i < this.preferences.lunch; i++) choose((recipe) => recipe.mealKind === 'lunch', 'lunch');
-    while (easyAlready() < this.preferences.easy && dinnersAlready() < this.preferences.dinners && choose((recipe) => recipe.mealKind === 'dinner' && recipe.difficulty === 'easy', 'dinner', metadataScore)) { /* meet overlapping metadata preference */ }
-    while (kidAlready() < this.preferences.kidFriendly && dinnersAlready() < this.preferences.dinners && choose((recipe) => recipe.mealKind === 'dinner' && recipe.kidFriendly, 'dinner', metadataScore)) { /* meet overlapping metadata preference */ }
-    this.planDraft = picked;
+    this.planDraft = buildWeeklySuggestions(this.recipes, this.preferences);
     this.planAccepted = false;
-    this.shoppingList = null;
     this.planMessage = '';
     this.weekError = '';
   }
 
   clearWeek(): void {
+    if (this.planSaving) return;
     this.planDraft = [];
     this.planAccepted = false;
-    this.shoppingList = null;
     this.planMessage = '';
   }
 
@@ -444,7 +458,7 @@ export class App {
     this.listGenerating = true;
     this.weekError = '';
     try {
-      this.shoppingList = await this.recipesApi.createWeeklyShoppingList(this.weekStart);
+      this.shoppingList = await this.familyApi.createWeeklyShoppingList(this.weekStart);
       this.weeklyPlan = { ...this.weeklyPlan!, shoppingListId: this.shoppingList.id };
       this.openShoppingList();
     } catch {
@@ -456,15 +470,35 @@ export class App {
   }
 
   async toggleShoppingItem(item: ShoppingListItem): Promise<void> {
-    if (!this.shoppingList) return;
+    if (!this.shoppingList || this.togglingShoppingItemIds.has(item.id) || (item.sourceItems && this.groupedListNeedsRefresh)) return;
+    const listId = this.shoppingList.id;
+    const requestId = this.weekLoadGeneration;
     const checked = !item.checked;
+    this.togglingShoppingItemIds.add(item.id);
+    this.shoppingItemError = '';
     this.shoppingList = { ...this.shoppingList, items: this.shoppingList.items.map((entry) => entry.id === item.id ? { ...entry, checked } : entry) };
     try {
-      await this.recipesApi.updateShoppingItem(item.id, { checked });
+      if (item.sourceItems) {
+        await this.familyApi.checkShoppingItemGroup(listId, item.sourceItems.map((source) => source.id), checked);
+        if (this.shoppingList?.id === listId && this.weekLoadGeneration === requestId) {
+          this.shoppingList = { ...this.shoppingList, items: this.shoppingList.items.map((entry) => entry.id === item.id
+            ? { ...entry, sourceItems: entry.sourceItems?.map((source) => ({ ...source, checked })) }
+            : entry) };
+        }
+      } else {
+        await this.familyApi.updateShoppingItem(item.id, { checked });
+      }
     } catch {
-      this.shoppingList = { ...this.shoppingList, items: this.shoppingList.items.map((entry) => entry.id === item.id ? { ...entry, checked: item.checked } : entry) };
-      this.weekError = 'Ändringen kunde inte sparas. Kontrollera anslutningen.';
+      if (this.shoppingList?.id === listId && this.weekLoadGeneration === requestId) {
+        this.shoppingList = { ...this.shoppingList, items: this.shoppingList.items.map((entry) => entry.id === item.id ? { ...entry, checked: item.checked } : entry) };
+        if (item.sourceItems) {
+          this.groupedListNeedsRefresh = true;
+          this.expandedShoppingItemId = null;
+        }
+        this.shoppingItemError = 'Ändringen kunde inte bekräftas. Kontrollera anslutningen och uppdatera listan.';
+      }
     } finally {
+      this.togglingShoppingItemIds.delete(item.id);
       this.refreshView();
     }
   }
@@ -479,21 +513,27 @@ export class App {
   }
 
   removePlanEntry(index: number): void {
+    if (this.planSaving) return;
     this.planDraft.splice(index, 1);
-    this.shoppingList = null;
     this.planMessage = '';
   }
 
   async toggleMealEaten(index: number): Promise<void> {
     const entry = this.planDraft[index];
     if (!entry || !this.planAccepted || this.eatenUpdatingIndex !== null) return;
+    const meal = this.weeklyPlan?.meals[index];
+    if (!meal || meal.recipeId !== entry.recipeId) {
+      this.weekError = 'Veckans plan har ändrats. Hämta den igen innan du markerar en rätt.';
+      this.refreshView();
+      return;
+    }
     const previous = entry.eaten;
     entry.eaten = !previous;
     this.eatenUpdatingIndex = index;
     this.weekError = '';
     this.refreshView();
     try {
-      await this.recipesApi.setWeeklyMealEaten(this.weekStart, index, entry.eaten);
+      await this.familyApi.setWeeklyMealEaten(this.weekStart, meal.day, entry.eaten);
       this.savedRecipeIds[index] = { ...entry };
     } catch {
       entry.eaten = previous;
@@ -509,6 +549,7 @@ export class App {
   }
 
   randomizeEntry(index: number): void {
+    if (this.planSaving) return;
     const entry = this.planDraft[index];
     if (!entry) return;
     const candidates = this.recipes.filter((recipe) => recipe.mealKind === entry.type && !this.planDraft.some((item, itemIndex) => itemIndex !== index && item.recipeId === recipe.id));
@@ -518,12 +559,12 @@ export class App {
     }
     const replacement = candidates[Math.floor(Math.random() * candidates.length)];
     this.planDraft[index] = { recipeId: replacement.id, type: replacement.mealKind, eaten: false };
-    this.shoppingList = null;
     this.planMessage = '';
     this.weekError = '';
   }
 
   addLunchSuggestion(): void {
+    if (this.planSaving) return;
     const candidate = this.recipes.filter((recipe) => recipe.mealKind === 'lunch' && !this.planDraft.some((entry) => entry.recipeId === recipe.id));
     if (!candidate.length) {
       this.weekError = 'Lägg till fler lunchrecept i kokboken för att kunna välja en lunch.';
@@ -531,7 +572,6 @@ export class App {
     }
     const recipe = candidate[Math.floor(Math.random() * candidate.length)];
     this.planDraft.push({ recipeId: recipe.id, type: 'lunch', eaten: false });
-    this.shoppingList = null;
     this.planMessage = '';
     this.weekError = '';
   }
@@ -546,7 +586,7 @@ export class App {
     this.recipesError = '';
     this.refreshView();
     try {
-      this.recipes = await this.recipesApi.getRecipes();
+      this.recipes = await this.familyApi.getRecipes();
     } catch {
       this.recipesError = 'Kunde inte hämta recepten. Kontrollera anslutningen och försök igen.';
     } finally {
@@ -595,7 +635,7 @@ export class App {
     this.inventoryError = '';
     this.inventoryMessage = '';
     try {
-      await this.recipesApi.updateIngredientInventory(item.originalName, { name, sectionCode: item.sectionCode });
+      await this.familyApi.updateIngredientInventory(item.originalName, { name, sectionCode: item.sectionCode });
       await Promise.all([
         this.loadIngredientInventory(),
         this.loadRecipes(),
@@ -634,7 +674,7 @@ export class App {
     this.confirmingRecipeId = recipe.id;
     this.recipesError = '';
     try {
-      const updated = await this.recipesApi.setRecipeConfirmation(recipe.id, true);
+      const updated = await this.familyApi.setRecipeConfirmation(recipe.id, true);
       this.updateRecipe(updated);
     } catch {
       this.recipesError = 'Receptet kunde inte markeras som kontrollerat. Försök igen.';
@@ -661,7 +701,7 @@ export class App {
     this.recipeUnlocking = true;
     this.recipesError = '';
     try {
-      const unlocked = await this.recipesApi.setRecipeConfirmation(recipe.id, false, this.recipeEditPin);
+      const unlocked = await this.familyApi.setRecipeConfirmation(recipe.id, false, this.recipeEditPin);
       this.updateRecipe(unlocked);
       this.cancelRecipeEditUnlock();
       this.editRecipe(unlocked);
@@ -693,7 +733,7 @@ export class App {
     if (this.deleteConfirmationRecipeId !== recipe.id || !/^\d{8,12}$/.test(this.deleteRecipePin)) return;
     this.deletingRecipeId = recipe.id;
     try {
-      await this.recipesApi.deleteRecipe(recipe.id, this.deleteRecipePin);
+      await this.familyApi.deleteRecipe(recipe.id, this.deleteRecipePin);
       this.recipes = this.recipes.filter((entry) => entry.id !== recipe.id);
       this.selectedRecipeDetail = null;
       this.planDraft = this.planDraft.filter((entry) => entry.recipeId !== recipe.id);
@@ -766,8 +806,8 @@ export class App {
         steps,
       };
       const saved = this.editingRecipeId
-        ? await this.recipesApi.updateRecipe(this.editingRecipeId, draft)
-        : await this.recipesApi.createRecipe(draft);
+        ? await this.familyApi.updateRecipe(this.editingRecipeId, draft)
+        : await this.familyApi.createRecipe(draft);
       this.recipes = [saved, ...this.recipes.filter((recipe) => recipe.id !== saved.id)];
       void this.loadIngredientInventory();
       this.selectedRecipeDetail = saved;
@@ -784,38 +824,60 @@ export class App {
 
   async addShoppingItem(): Promise<void> {
     if (!this.shoppingList || !this.shoppingItemDraft.name.trim()) return;
+    const listId = this.shoppingList.id;
+    const requestId = this.weekLoadGeneration;
     this.shoppingItemSaving = true;
     this.shoppingItemError = '';
     this.shoppingItemMessage = '';
     try {
-      const item = await this.recipesApi.addShoppingItem(this.shoppingList.id, {
+      const item = await this.familyApi.addShoppingItem(listId, {
         name: this.shoppingItemDraft.name.trim(), amount: this.shoppingItemDraft.amount.trim(), unit: this.shoppingItemDraft.unit.trim(),
       });
+      if (this.shoppingList?.id !== listId || this.weekLoadGeneration !== requestId) return;
       this.shoppingList = { ...this.shoppingList, items: [...this.shoppingList.items, item] };
       this.shoppingItemDraft = { name: '', amount: '', unit: '' };
       this.shoppingItemMessage = 'Tillagd i listan.';
     } catch {
-      this.shoppingItemError = 'Varan kunde inte läggas till. Försök igen.';
+      if (this.shoppingList?.id === listId && this.weekLoadGeneration === requestId) {
+        this.shoppingItemError = 'Varan kunde inte läggas till. Försök igen.';
+      }
     } finally {
       this.shoppingItemSaving = false;
       this.refreshView();
     }
   }
 
-  async deleteShoppingItem(item: ShoppingListItem): Promise<void> {
+  async deleteShoppingItem(item: ShoppingListItem, grouped = false): Promise<void> {
     if (!this.shoppingList) return;
     this.shoppingItemMessage = '';
     const previousList = this.shoppingList;
+    const previousIndex = previousList.items.findIndex((entry) => entry.id === item.id);
+    if (!grouped && previousIndex < 0) return;
+    const requestId = this.weekLoadGeneration;
     this.deletingShoppingItemId = item.id;
     this.shoppingItemMessage = 'Tar bort varan…';
-    this.shoppingList = { ...previousList, items: previousList.items.filter((entry) => entry.id !== item.id) };
+    if (!grouped) this.shoppingList = { ...previousList, items: previousList.items.filter((entry) => entry.id !== item.id) };
     try {
-      await this.recipesApi.deleteShoppingItem(item.id);
+      await this.familyApi.deleteShoppingItem(item.id);
+      if (this.shoppingList?.id !== previousList.id || this.weekLoadGeneration !== requestId) return;
+      if (grouped) {
+        await this.reloadAfterGroupedItemChange(previousList.id);
+        return;
+      }
       this.shoppingItemError = '';
       this.shoppingItemMessage = 'Varan är borttagen.';
     } catch {
-      this.shoppingList = previousList;
-      this.shoppingItemError = 'Varan kunde inte tas bort. Försök igen.';
+      if (this.shoppingList?.id === previousList.id && this.weekLoadGeneration === requestId) {
+        if (grouped) this.requireGroupedListRefresh();
+        else {
+          if (!this.shoppingList.items.some((entry) => entry.id === item.id)) {
+            const items = [...this.shoppingList.items];
+            items.splice(Math.min(previousIndex, items.length), 0, item);
+            this.shoppingList = { ...this.shoppingList, items };
+          }
+          this.shoppingItemError = 'Varan kunde inte tas bort. Försök igen.';
+        }
+      }
     } finally {
       this.deletingShoppingItemId = null;
       this.refreshView();
@@ -827,40 +889,95 @@ export class App {
     this.editingShoppingItemDraft = { name: item.name, amount: item.amount, unit: item.unit };
   }
 
-  async saveShoppingItem(item: ShoppingListItem): Promise<void> {
+  async saveShoppingItem(item: ShoppingListItem, grouped = false): Promise<void> {
     if (!this.shoppingList || !this.editingShoppingItemDraft.name.trim()) return;
+    const listId = this.shoppingList.id;
+    const requestId = this.weekLoadGeneration;
     this.savingShoppingItemId = item.id;
     this.shoppingItemMessage = 'Sparar ändringen…';
     try {
-      const updated = await this.recipesApi.updateShoppingItem(item.id, {
+      const updated = await this.familyApi.updateShoppingItem(item.id, {
         name: this.editingShoppingItemDraft.name.trim(), amount: this.editingShoppingItemDraft.amount.trim(), unit: this.editingShoppingItemDraft.unit.trim(),
       });
+      if (this.shoppingList?.id !== listId || this.weekLoadGeneration !== requestId) return;
+      if (grouped) {
+        this.editingShoppingItemId = null;
+        await this.reloadAfterGroupedItemChange(listId);
+        return;
+      }
       this.shoppingList = { ...this.shoppingList, items: this.shoppingList.items.map((entry) => entry.id === item.id ? updated : entry) };
       this.editingShoppingItemId = null;
       this.shoppingItemError = '';
       this.shoppingItemMessage = 'Ändringen är sparad.';
     } catch {
-      this.shoppingItemError = 'Ändringen kunde inte sparas. Försök igen.';
+      if (this.shoppingList?.id === listId && this.weekLoadGeneration === requestId) {
+        if (grouped) this.requireGroupedListRefresh();
+        else this.shoppingItemError = 'Ändringen kunde inte sparas. Försök igen.';
+      }
     } finally {
       this.savingShoppingItemId = null;
       this.refreshView();
     }
   }
 
-  async setItemSection(item: ShoppingListItem, sectionCode: string): Promise<void> {
+  async setItemSection(item: ShoppingListItem, sectionCode: string, grouped = false): Promise<void> {
+    if (!this.shoppingList) return;
+    const listId = this.shoppingList.id;
+    const requestId = this.weekLoadGeneration;
     this.savingItemSectionId = item.id;
     this.shoppingItemError = '';
     this.shoppingItemMessage = 'Sparar avdelningen…';
     try {
-      const updated = await this.recipesApi.updateShoppingItem(item.id, { sectionCode });
-      this.shoppingList = { ...this.shoppingList!, items: this.shoppingList!.items.map((entry) => entry.id === item.id ? updated : entry) };
+      const updated = await this.familyApi.updateShoppingItem(item.id, { sectionCode });
+      if (this.shoppingList?.id !== listId || this.weekLoadGeneration !== requestId) return;
+      if (grouped) {
+        this.editingSectionItemId = null;
+        await this.reloadAfterGroupedItemChange(listId);
+        return;
+      }
+      this.shoppingList = { ...this.shoppingList, items: this.shoppingList.items.map((entry) => entry.id === item.id ? updated : entry) };
       this.editingSectionItemId = null;
       this.shoppingItemMessage = sectionCode ? 'Avdelningen är sparad och ihågkommen.' : 'Varan är oplacerad.';
     } catch {
-      this.shoppingItemError = 'Avdelningen kunde inte sparas. Försök igen.';
+      if (this.shoppingList?.id === listId && this.weekLoadGeneration === requestId) {
+        if (grouped) this.requireGroupedListRefresh();
+        else this.shoppingItemError = 'Avdelningen kunde inte sparas. Försök igen.';
+      }
     } finally {
       this.savingItemSectionId = null;
       this.refreshView();
+    }
+  }
+
+  private requireGroupedListRefresh(): void {
+    this.expandedShoppingItemId = null;
+    this.editingShoppingItemId = null;
+    this.editingSectionItemId = null;
+    this.groupedListNeedsRefresh = true;
+    this.shoppingItemMessage = '';
+    this.shoppingItemError = 'Ändringen kunde inte bekräftas. Hämta listan igen innan du ändrar samlade varor.';
+  }
+
+  private async reloadAfterGroupedItemChange(listId: string): Promise<void> {
+    if (this.shoppingList?.id !== listId) return;
+    const requestId = this.weekLoadGeneration;
+    try {
+      const list = await this.familyApi.getShoppingList(listId);
+      if (this.shoppingList?.id !== listId || requestId !== this.weekLoadGeneration) return;
+      this.shoppingList = list;
+      this.expandedShoppingItemId = null;
+      this.editingShoppingItemId = null;
+      this.editingSectionItemId = null;
+      this.groupedListNeedsRefresh = false;
+      this.shoppingItemError = '';
+      this.shoppingItemMessage = 'Ändringen är sparad.';
+    } catch {
+      if (this.shoppingList?.id === listId && requestId === this.weekLoadGeneration) {
+        this.expandedShoppingItemId = null;
+        this.groupedListNeedsRefresh = true;
+        this.shoppingItemMessage = '';
+        this.shoppingItemError = 'Ändringen sparades, men listan kunde inte uppdateras. Hämta listan igen innan du ändrar samlade varor.';
+      }
     }
   }
 
@@ -886,7 +1003,7 @@ export class App {
     this.listGenerating = true;
     this.shoppingItemError = '';
     try {
-      this.shoppingList = await this.recipesApi.createWeeklyShoppingList(this.weekStart, true);
+      this.shoppingList = await this.familyApi.createWeeklyShoppingList(this.weekStart, true);
       this.shoppingItemDraft = { name: '', amount: '', unit: '' };
     } catch {
       this.shoppingItemError = 'Listan kunde inte skapas om. Försök igen.';

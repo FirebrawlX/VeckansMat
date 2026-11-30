@@ -36,3 +36,7 @@ jobs:
         run: npm run offers:scrape
         env:
           OFFER_AUTOMATION_TOKEN: ${{ secrets.OFFER_AUTOMATION_TOKEN }}
+
+      - name: Report import failure
+        if: failure()
+        run: echo "::error::Coop import failed. Check this run; the last published offers remain available."

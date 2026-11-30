@@ -1,11 +1,11 @@
-import { extractOfferSuggestions, normalizeOfferPdfPages, validateOfferPublication } from './offer-import.js';
-import { hasValidAutomationToken, normalizeAutomatedOfferPayload } from './coop-offer-automation.js';
+import { extractOfferSuggestions, normalizeOfferPdfPages, validateOfferPublication } from './offers/offer-import.js';
+import { hasValidAutomationToken, normalizeAutomatedOfferPayload } from './offers/coop-offer-automation.js';
+import { checkFamilyPin, expiredCookie, getSession, unlock } from './auth.js';
+import { ApiError, cleanText, json, readBody, sha256 } from './http.js';
+import { addPantryItem, getPantryItems, listPantryItems, updatePantryItem } from './pantry.js';
+import { isWeeklyPlanEntryInput } from '../shared/weekly-plan-contract.ts';
+import { getWeeklyPlan, isWeekStart, updateWeeklyMeal } from './weekly-plans.js';
 
-const SESSION_COOKIE = 'veckansmat_session';
-const SESSION_TTL_SECONDS = 12 * 60 * 60;
-const PIN_WINDOW_MS = 15 * 60 * 1000;
-const PIN_ATTEMPT_LIMIT = 5;
-const encoder = new TextEncoder();
 const COOP_STORE = { id: 'coop-lund', retailer: 'Coop', name: 'Stora Coop Lund', city: 'Lund' };
 const COOP_STORE_URL = 'https://www.coop.se/butiker-erbjudanden/stora-coop/stora-coop-lund/';
 
@@ -93,8 +93,8 @@ async function handleApi(request, env, url) {
     const body = await readBody(request);
     const recipe = normalizeRecipe(body);
     if (!recipe) return json({ error: 'Enter a recipe title and valid recipe details.' }, 400);
-    await resolveRecipeSections(env.DB, recipe.ingredients);
-    return saveRecipe(env.DB, recipe);
+    const sectionUpdates = await resolveRecipeSections(env.DB, recipe.ingredients);
+    return saveRecipe(env.DB, recipe, null, sectionUpdates);
   }
 
   const recipeConfirmationMatch = url.pathname.match(/^\/api\/recipes\/([\w-]+)\/confirmation$/);
@@ -121,8 +121,8 @@ async function handleApi(request, env, url) {
     }
     const recipe = normalizeRecipe(body);
     if (!recipe) return json({ error: 'Enter a recipe title and valid recipe details.' }, 400);
-    await resolveRecipeSections(env.DB, recipe.ingredients);
-    return saveRecipe(env.DB, recipe, recipeMatch[1]);
+    const sectionUpdates = await resolveRecipeSections(env.DB, recipe.ingredients);
+    return saveRecipe(env.DB, recipe, recipeMatch[1], sectionUpdates);
   }
   if (recipeMatch && request.method === 'DELETE') {
     const body = await readBody(request);
@@ -154,7 +154,7 @@ async function handleApi(request, env, url) {
       if (pinError) return pinError;
     }
     const meals = body.meals.map((meal) => ({ recipeId: meal?.recipeId, type: meal?.type, eaten: meal?.eaten }));
-    if (meals.some((meal) => typeof meal.recipeId !== 'string' || !meal.recipeId || !['dinner', 'lunch'].includes(meal.type) || (meal.eaten !== undefined && typeof meal.eaten !== 'boolean'))) {
+    if (meals.some((meal) => !isWeeklyPlanEntryInput(meal))) {
       return json({ error: 'One or more recipe choices are invalid.' }, 400);
     }
     const selectedIds = [...new Set(meals.map((meal) => meal.recipeId))];
@@ -168,7 +168,7 @@ async function handleApi(request, env, url) {
     }
     const statements = [
       env.DB.prepare(`INSERT INTO weekly_plans (week_start, updated_at, shopping_list_id) VALUES (?, ?, NULL)
-        ON CONFLICT(week_start) DO UPDATE SET updated_at = excluded.updated_at, shopping_list_id = NULL`)
+        ON CONFLICT(week_start) DO UPDATE SET updated_at = excluded.updated_at`)
         .bind(weekStart, Date.now()),
       env.DB.prepare('DELETE FROM weekly_plan_meals WHERE week_start = ?').bind(weekStart),
       ...meals.map((meal, position) => env.DB.prepare(
@@ -179,22 +179,13 @@ async function handleApi(request, env, url) {
     return getWeeklyPlan(env.DB, weekStart);
   }
   if (url.pathname === '/api/weekly-plan/meal' && request.method === 'PATCH') {
-    const body = await readBody(request);
-    const weekStart = cleanText(body.weekStart, 10);
-    if (!isWeekStart(weekStart) || !Number.isInteger(body.position) || body.position < 0 || body.position > 20 || typeof body.eaten !== 'boolean') {
-      return json({ error: 'Choose a valid planned meal and eaten state.' }, 400);
-    }
-    const meal = await env.DB.prepare('SELECT position FROM weekly_plan_meals WHERE week_start = ? AND position = ?').bind(weekStart, body.position).first();
-    if (!meal) return json({ error: 'Planned meal not found.' }, 404);
-    await env.DB.prepare('UPDATE weekly_plan_meals SET eaten = ? WHERE week_start = ? AND position = ?')
-      .bind(Number(body.eaten), weekStart, body.position).run();
-    return getWeeklyPlan(env.DB, weekStart);
+    return updateWeeklyMeal(request, env.DB);
   }
   if (url.pathname === '/api/weekly-plan/shopping-list' && request.method === 'POST') {
     const body = await readBody(request);
     const weekStart = cleanText(body.weekStart, 10);
     if (!isWeekStart(weekStart)) return json({ error: 'Choose a valid Monday for the week.' }, 400);
-    return createWeeklyShoppingList(env.DB, weekStart, body.regenerate === true);
+    return createWeeklyShoppingList(env.DB, weekStart, body.regenerate === true, request.headers.get('X-Shopping-List-Groups') === '1');
   }
 
   if (request.method === 'GET' && url.pathname === '/api/shopping-lists') {
@@ -212,7 +203,7 @@ async function handleApi(request, env, url) {
   }
 
   const listMatch = url.pathname.match(/^\/api\/shopping-lists\/([\w-]+)$/);
-  if (listMatch && request.method === 'GET') return getShoppingList(env.DB, listMatch[1]);
+  if (listMatch && request.method === 'GET') return getShoppingList(env.DB, listMatch[1], request.headers.get('X-Shopping-List-Groups') === '1');
   if (listMatch && request.method === 'PATCH') {
     const body = await readBody(request);
     const title = cleanText(body.title, 100);
@@ -237,6 +228,11 @@ async function handleApi(request, env, url) {
     return addShoppingItem(request, env.DB, listItemsMatch[1]);
   }
 
+  const groupCheckMatch = url.pathname.match(/^\/api\/shopping-lists\/([\w-]+)\/items\/check-group$/);
+  if (groupCheckMatch && request.method === 'PATCH') {
+    return checkShoppingItemGroup(request, env.DB, groupCheckMatch[1]);
+  }
+
   const itemMatch = url.pathname.match(/^\/api\/shopping-list-items\/([\w-]+)$/);
   if (itemMatch && request.method === 'PATCH') return updateShoppingItem(request, env.DB, itemMatch[1]);
   if (itemMatch && request.method === 'DELETE') {
@@ -252,59 +248,6 @@ async function handleApi(request, env, url) {
   }
 
   return json({ error: 'Not found.' }, 404);
-}
-
-async function unlock(request, env) {
-  if (!env.FAMILY_PIN || !/^\d{8,12}$/.test(env.FAMILY_PIN)) {
-    return json({ error: 'The family PIN has not been configured correctly.' }, 503);
-  }
-
-  const ip = request.headers.get('CF-Connecting-IP') ?? 'local';
-  const now = Date.now();
-  await env.DB.prepare('DELETE FROM pin_attempts WHERE window_started <= ?').bind(now - PIN_WINDOW_MS).run();
-  const attempt = await env.DB.prepare('SELECT window_started, attempts FROM pin_attempts WHERE ip = ?').bind(ip).first();
-  const inWindow = attempt && now - attempt.window_started < PIN_WINDOW_MS;
-  const count = inWindow ? attempt.attempts : 0;
-  if (count >= PIN_ATTEMPT_LIMIT) {
-    return json({ error: 'Too many attempts. Try again in 15 minutes.' }, 429);
-  }
-
-  let body;
-  try {
-    body = await readBody(request);
-  } catch {
-    return json({ error: 'Invalid request.' }, 400);
-  }
-  const candidate = typeof body.pin === 'string' ? body.pin : '';
-  const isValid = /^\d{8,12}$/.test(candidate) && constantTimeEqual(candidate, env.FAMILY_PIN);
-  if (!isValid) {
-    const startedAt = inWindow ? attempt.window_started : now;
-    await env.DB.prepare(`INSERT INTO pin_attempts (ip, window_started, attempts) VALUES (?, ?, 1)
-      ON CONFLICT(ip) DO UPDATE SET window_started = excluded.window_started,
-      attempts = CASE WHEN pin_attempts.window_started = excluded.window_started THEN pin_attempts.attempts + 1 ELSE 1 END`)
-      .bind(ip, startedAt).run();
-    return json({ error: 'That PIN is not correct.' }, 401);
-  }
-
-  await env.DB.batch([
-    env.DB.prepare('DELETE FROM pin_attempts WHERE ip = ?').bind(ip),
-    env.DB.prepare('DELETE FROM auth_sessions WHERE expires_at <= ?').bind(now),
-  ]);
-  const token = randomToken();
-  const tokenHash = await sha256(token);
-  const expiresAt = now + SESSION_TTL_SECONDS * 1000;
-  await env.DB.prepare('INSERT INTO auth_sessions (token_hash, expires_at) VALUES (?, ?)')
-    .bind(tokenHash, expiresAt).run();
-  return json({ authenticated: true }, 200, { 'Set-Cookie': sessionCookie(request, token) });
-}
-
-async function getSession(request, db) {
-  const token = readCookie(request, SESSION_COOKIE);
-  if (!token) return null;
-  const hash = await sha256(token);
-  const row = await db.prepare('SELECT token_hash, expires_at FROM auth_sessions WHERE token_hash = ? AND expires_at > ?')
-    .bind(hash, Date.now()).first();
-  return row ? { hash: row.token_hash } : null;
 }
 
 async function getPublishedOffers(db) {
@@ -536,50 +479,6 @@ async function publishOffers(request, db) {
   return json(catalog);
 }
 
-function isWeekStart(value) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const date = new Date(`${value}T00:00:00.000Z`);
-  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value && date.getUTCDay() === 1;
-}
-
-async function checkFamilyPin(request, env, candidate) {
-  if (!env.FAMILY_PIN || !/^\d{8,12}$/.test(env.FAMILY_PIN)) {
-    return json({ error: 'The family PIN has not been configured correctly.' }, 503);
-  }
-  const ip = request.headers.get('CF-Connecting-IP') ?? 'local';
-  const now = Date.now();
-  await env.DB.prepare('DELETE FROM pin_attempts WHERE window_started <= ?').bind(now - PIN_WINDOW_MS).run();
-  const attempt = await env.DB.prepare('SELECT window_started, attempts FROM pin_attempts WHERE ip = ?').bind(ip).first();
-  const inWindow = attempt && now - attempt.window_started < PIN_WINDOW_MS;
-  if (inWindow && attempt.attempts >= PIN_ATTEMPT_LIMIT) {
-    return json({ error: 'Too many attempts. Try again in 15 minutes.' }, 429);
-  }
-  if (typeof candidate !== 'string' || !/^\d{8,12}$/.test(candidate) || !constantTimeEqual(candidate, env.FAMILY_PIN)) {
-    const startedAt = inWindow ? attempt.window_started : now;
-    await env.DB.prepare(`INSERT INTO pin_attempts (ip, window_started, attempts) VALUES (?, ?, 1)
-      ON CONFLICT(ip) DO UPDATE SET window_started = excluded.window_started,
-      attempts = CASE WHEN pin_attempts.window_started = excluded.window_started THEN pin_attempts.attempts + 1 ELSE 1 END`)
-      .bind(ip, startedAt).run();
-    return json({ error: 'That PIN is not correct.' }, 401);
-  }
-  await env.DB.prepare('DELETE FROM pin_attempts WHERE ip = ?').bind(ip).run();
-  return null;
-}
-
-async function getWeeklyPlan(db, weekStart) {
-  const { results } = await db.prepare(`SELECT m.position, m.recipe_id, m.meal_type, m.eaten, r.title AS recipe_title
-    FROM weekly_plan_meals m LEFT JOIN recipes r ON r.id = m.recipe_id
-    WHERE m.week_start = ? ORDER BY m.position`).bind(weekStart).all();
-  const saved = await db.prepare('SELECT updated_at, shopping_list_id FROM weekly_plans WHERE week_start = ?')
-    .bind(weekStart).first();
-  return json({
-    weekStart,
-    updatedAt: saved?.updated_at ?? null,
-    shoppingListId: saved?.shopping_list_id ?? null,
-    meals: results.filter((meal) => meal.recipe_title).map((meal) => ({ day: meal.position, recipeId: meal.recipe_id, recipeTitle: meal.recipe_title, type: meal.meal_type, eaten: Boolean(meal.eaten) })),
-  });
-}
-
 function normalizeIngredientText(value) {
   return String(value ?? '').toLocaleLowerCase('sv').normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '').replace(/&/g, ' och ')
@@ -753,12 +652,12 @@ function aggregateIngredients(ingredients) {
   }).sort((left, right) => left.name.localeCompare(right.name, 'sv'));
 }
 
-async function createWeeklyShoppingList(db, weekStart, regenerate = false) {
+async function createWeeklyShoppingList(db, weekStart, regenerate = false, groupLegacyItems = false) {
   const plan = await db.prepare('SELECT shopping_list_id FROM weekly_plans WHERE week_start = ?')
     .bind(weekStart).first();
   if (!plan) return json({ error: 'Save the dinner plan before making its shopping list.' }, 400);
   if (plan.shopping_list_id && !regenerate) {
-    const existing = await getShoppingListData(db, plan.shopping_list_id);
+    const existing = await getShoppingListData(db, plan.shopping_list_id, groupLegacyItems);
     if (existing) return json(existing);
   }
   const selected = await db.prepare(`SELECT recipe_id FROM weekly_plan_meals
@@ -791,23 +690,37 @@ async function createWeeklyShoppingList(db, weekStart, regenerate = false) {
   const now = Date.now();
   const title = `Inköpslista vecka ${weekNumber(weekStart)}`;
   const statements = [];
-  if (plan.shopping_list_id && regenerate) {
+  const replacing = Boolean(plan.shopping_list_id && regenerate);
+  if (replacing) {
     statements.push(db.prepare('DELETE FROM shopping_list_items WHERE list_id = ?').bind(id));
     statements.push(db.prepare('UPDATE shopping_lists SET title = ?, updated_at = ? WHERE id = ?').bind(title, now, id));
   } else {
-    statements.push(db.prepare('INSERT INTO shopping_lists (id, title, created_at, updated_at) VALUES (?, ?, ?, ?)')
-      .bind(id, title, now, now));
+    statements.push(db.prepare(`UPDATE weekly_plans SET shopping_list_id = ?, updated_at = ?
+      WHERE week_start = ? AND shopping_list_id IS ?`).bind(id, now, weekStart, plan.shopping_list_id));
+    statements.push(db.prepare(`INSERT INTO shopping_lists (id, title, created_at, updated_at)
+      SELECT ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM weekly_plans WHERE week_start = ? AND shopping_list_id = ?)`)
+      .bind(id, title, now, now, weekStart, id));
   }
+  const ingredientInsert = replacing
+    ? 'VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?)'
+    : 'SELECT ?, ?, ?, ?, ?, ?, NULL, ?, ? WHERE EXISTS (SELECT 1 FROM shopping_lists WHERE id = ?)';
   statements.push(
     ...aggregatedIngredients.map((ingredient, position) => db.prepare(`INSERT INTO shopping_list_items
       (id, list_id, name, amount, unit, checked, recipe_id, position, section_code)
-      VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?)`)
-      .bind(crypto.randomUUID(), id, ingredient.name, ingredient.amount, ingredient.unit, Number(previousChecks.get(ingredientKey(ingredient.name)) ?? false), position, ingredient.sectionCode)),
-    db.prepare('UPDATE weekly_plans SET shopping_list_id = ?, updated_at = ? WHERE week_start = ?')
-      .bind(id, now, weekStart),
+      ${ingredientInsert}`)
+      .bind(crypto.randomUUID(), id, ingredient.name, ingredient.amount, ingredient.unit, Number(previousChecks.get(ingredientKey(ingredient.name)) ?? false), position, ingredient.sectionCode, ...(replacing ? [] : [id]))),
   );
-  await db.batch(statements);
-  return json(await getShoppingListData(db, id), plan.shopping_list_id && regenerate ? 200 : 201);
+  if (replacing) {
+    statements.push(db.prepare('UPDATE weekly_plans SET shopping_list_id = ?, updated_at = ? WHERE week_start = ?')
+      .bind(id, now, weekStart));
+  }
+  const results = await db.batch(statements);
+  if (!replacing && !results[0].meta.changes) {
+    const current = await db.prepare('SELECT shopping_list_id FROM weekly_plans WHERE week_start = ?').bind(weekStart).first();
+    const existing = current?.shopping_list_id && await getShoppingListData(db, current.shopping_list_id, groupLegacyItems);
+    return existing ? json(existing) : json({ error: 'The weekly plan changed. Reload it and try again.' }, 409);
+  }
+  return json(await getShoppingListData(db, id, groupLegacyItems), replacing ? 200 : 201);
 }
 
 function weekNumber(weekStart) {
@@ -862,7 +775,21 @@ async function listRecipes(db) {
     db.prepare('SELECT * FROM recipe_steps ORDER BY recipe_id, position').all(),
   ]);
   const enrichedIngredients = await applyRememberedSections(db, ingredientRows.results);
-  return json(recipes.map((recipe) => toRecipe(recipe, enrichedIngredients, stepRows.results)));
+  const groupByRecipe = (rows) => {
+    const groups = new Map();
+    for (const row of rows) {
+      if (!groups.has(row.recipe_id)) groups.set(row.recipe_id, []);
+      groups.get(row.recipe_id).push(row);
+    }
+    return groups;
+  };
+  const ingredientsByRecipe = groupByRecipe(enrichedIngredients);
+  const stepsByRecipe = groupByRecipe(stepRows.results);
+  return json(recipes.map((recipe) => toRecipe(
+    recipe,
+    ingredientsByRecipe.get(recipe.id) ?? [],
+    stepsByRecipe.get(recipe.id) ?? [],
+  )));
 }
 
 async function getRecipe(db, id) {
@@ -875,12 +802,12 @@ async function getRecipe(db, id) {
   return json(toRecipe(recipe, await applyRememberedSections(db, ingredients.results), steps.results));
 }
 
-async function saveRecipe(db, recipe, existingId = null) {
+async function saveRecipe(db, recipe, existingId = null, sectionUpdates = []) {
   const id = existingId ?? crypto.randomUUID();
   const now = Date.now();
   const existing = existingId ? await db.prepare('SELECT created_at FROM recipes WHERE id = ?').bind(existingId).first() : null;
   if (existingId && !existing) return json({ error: 'Recipe not found.' }, 404);
-  const statements = [db.prepare(`INSERT INTO recipes
+  const statements = [...sectionUpdates, db.prepare(`INSERT INTO recipes
     (id, title, description, prep_minutes, cook_minutes, servings, food_type, food_category, meal_kind, difficulty, favorite, kid_friendly, confirmed, created_at, updated_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
     ON CONFLICT(id) DO UPDATE SET title=excluded.title, description=excluded.description,
@@ -939,13 +866,12 @@ async function listShoppingLists(db) {
   })));
 }
 
-async function getShoppingList(db, id) {
-  let list = await getShoppingListData(db, id);
-  if (list && await refreshDuplicateWeeklyItems(db, id, list)) list = await getShoppingListData(db, id);
+async function getShoppingList(db, id, groupLegacyItems) {
+  const list = await getShoppingListData(db, id, groupLegacyItems);
   return list ? json(list) : json({ error: 'Shopping list not found.' }, 404);
 }
 
-async function getShoppingListData(db, id) {
+async function getShoppingListData(db, id, groupLegacyItems = false) {
   const list = await db.prepare('SELECT * FROM shopping_lists WHERE id = ?').bind(id).first();
   if (!list) return null;
   const { results: items } = await db.prepare(`SELECT sli.*, r.title AS recipe_title
@@ -965,17 +891,46 @@ async function getShoppingListData(db, id) {
       recipeTitlesByIngredient.get(key).add(ingredient.recipe_title);
     }
   }
+  const mappedItems = items.map((item) => ({
+    ...toShoppingItem(item),
+    recipeTitles: item.recipe_title
+      ? [item.recipe_title]
+      : [...(recipeTitlesByIngredient.get(ingredientKey(item.name)) ?? [])],
+  }));
+  const groupedItems = [];
+  const groups = new Map();
+  for (const item of mappedItems) {
+    if (!groupLegacyItems || !plan || !item.recipeId) {
+      groupedItems.push(item);
+      continue;
+    }
+    const key = ingredientKey(item.name);
+    if (!groups.has(key)) {
+      const group = [];
+      groups.set(key, group);
+      groupedItems.push(group);
+    }
+    groups.get(key).push(item);
+  }
   return {
     id: list.id,
     title: list.title,
     createdAt: list.created_at,
     updatedAt: list.updated_at,
-    items: items.map((item) => ({
-      ...toShoppingItem(item),
-      recipeTitles: item.recipe_title
-        ? [item.recipe_title]
-        : [...(recipeTitlesByIngredient.get(ingredientKey(item.name)) ?? [])],
-    })),
+    items: groupedItems.map((item) => {
+      if (!Array.isArray(item)) return item;
+      if (item.length === 1) return item[0];
+      const amount = aggregateAmount(item);
+      return {
+        ...item[0],
+        ...amount,
+        checked: item.every((row) => row.checked),
+        isOffer: item.some((row) => row.isOffer),
+        sectionCode: item.find((row) => row.sectionCode)?.sectionCode ?? '',
+        recipeTitles: [...new Set(item.flatMap((row) => row.recipeTitles))],
+        sourceItems: item,
+      };
+    }),
     sections: await getStoreSections(db),
   };
 }
@@ -985,56 +940,6 @@ async function getStoreSections(db) {
   return results;
 }
 async function listStoreSections(db) { return json(await getStoreSections(db)); }
-
-async function getPantryItems(db) {
-  const { results } = await db.prepare('SELECT id, name, amount, unit, section_code AS sectionCode, position FROM pantry_items ORDER BY position, name').all();
-  return results;
-}
-
-async function listPantryItems(db) { return json(await getPantryItems(db)); }
-
-function cleanPantryItem(body) {
-  const name = cleanText(body?.name, 160);
-  const amount = cleanText(body?.amount, 40);
-  const unit = cleanText(body?.unit, 40);
-  const sectionCode = cleanText(body?.sectionCode, 4).toUpperCase();
-  if (!name) return { error: 'Enter an item name.' };
-  if (sectionCode && !/^[A-Z]$/.test(sectionCode)) return { error: 'Choose a valid store section.' };
-  return { name, amount, unit, sectionCode };
-}
-
-async function addPantryItem(request, db) {
-  const body = await readBody(request);
-  const item = cleanPantryItem(body);
-  if (item.error) return json({ error: item.error }, 400);
-  if (item.sectionCode && !(await db.prepare('SELECT code FROM store_sections WHERE code = ?').bind(item.sectionCode).first())) {
-    return json({ error: 'Choose an existing store section.' }, 400);
-  }
-  const id = crypto.randomUUID();
-  const { maxPosition } = await db.prepare('SELECT COALESCE(MAX(position), -1) AS maxPosition FROM pantry_items').first();
-  await db.prepare('INSERT INTO pantry_items (id, name, amount, unit, section_code, position) VALUES (?, ?, ?, ?, ?, ?)')
-    .bind(id, item.name, item.amount, item.unit, item.sectionCode, maxPosition + 1).run();
-  return json({ id, ...item, position: maxPosition + 1 }, 201);
-}
-
-async function updatePantryItem(request, db, id) {
-  const current = await db.prepare('SELECT * FROM pantry_items WHERE id = ?').bind(id).first();
-  if (!current) return json({ error: 'Pantry item not found.' }, 404);
-  const body = await readBody(request);
-  const item = cleanPantryItem({
-    name: body.name === undefined ? current.name : body.name,
-    amount: body.amount === undefined ? current.amount : body.amount,
-    unit: body.unit === undefined ? current.unit : body.unit,
-    sectionCode: body.sectionCode === undefined ? current.section_code : body.sectionCode,
-  });
-  if (item.error) return json({ error: item.error }, 400);
-  if (item.sectionCode && !(await db.prepare('SELECT code FROM store_sections WHERE code = ?').bind(item.sectionCode).first())) {
-    return json({ error: 'Choose an existing store section.' }, 400);
-  }
-  await db.prepare('UPDATE pantry_items SET name = ?, amount = ?, unit = ?, section_code = ? WHERE id = ?')
-    .bind(item.name, item.amount, item.unit, item.sectionCode, id).run();
-  return json({ id, ...item, position: current.position });
-}
 
 async function loadIngredientSectionMemory(db) {
   const memory = new Map();
@@ -1170,34 +1075,7 @@ async function resolveRecipeSections(db, ingredients) {
       VALUES (?, ?, ?) ON CONFLICT(ingredient_key) DO UPDATE SET section_code = excluded.section_code, updated_at = excluded.updated_at`)
       .bind(key, ingredient.sectionCode, Date.now()));
   }
-  if (updates.length) await db.batch(updates);
-}
-
-async function refreshDuplicateWeeklyItems(db, listId, list) {
-  if (!list.items.length || list.items.some((item) => !item.recipeId)) return false;
-  const plan = await db.prepare('SELECT week_start FROM weekly_plans WHERE shopping_list_id = ?').bind(listId).first();
-  if (!plan) return false;
-  const source = await getWeeklyIngredients(db, plan.week_start);
-  const aggregate = aggregateIngredients(source);
-  if (aggregate.length >= list.items.length) return false;
-
-  const previousChecks = new Map();
-  for (const item of list.items) {
-    const key = ingredientKey(item.name);
-    previousChecks.set(key, [...(previousChecks.get(key) ?? []), item.checked]);
-  }
-  const statements = [db.prepare('DELETE FROM shopping_list_items WHERE list_id = ?').bind(listId)];
-  aggregate.forEach((ingredient, position) => {
-    const checkedValues = previousChecks.get(ingredientKey(ingredient.name)) ?? [];
-    const checked = checkedValues.length > 0 && checkedValues.every(Boolean);
-    statements.push(db.prepare(`INSERT INTO shopping_list_items
-      (id, list_id, name, amount, unit, checked, recipe_id, position, section_code)
-      VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?)`)
-      .bind(crypto.randomUUID(), listId, ingredient.name, ingredient.amount, ingredient.unit, Number(checked), position, ingredient.sectionCode));
-  });
-  statements.push(db.prepare('UPDATE shopping_lists SET updated_at = ? WHERE id = ?').bind(Date.now(), listId));
-  await db.batch(statements);
-  return true;
+  return updates;
 }
 
 async function getWeeklyIngredients(db, weekStart) {
@@ -1207,6 +1085,30 @@ async function getWeeklyIngredients(db, weekStart) {
     .bind(weekStart).all();
   const memory = await loadIngredientSectionMemory(db);
   return results.map((ingredient) => ({ ...ingredient, sectionCode: ingredient.sectionCode || memory.get(ingredientKey(ingredient.name)) || '' }));
+}
+
+async function checkShoppingItemGroup(request, db, listId) {
+  const body = await readBody(request);
+  if (!Array.isArray(body.itemIds) || body.itemIds.length < 2
+    || body.itemIds.some((id) => typeof id !== 'string') || new Set(body.itemIds).size !== body.itemIds.length
+    || typeof body.checked !== 'boolean') {
+    return json({ error: 'Choose a valid item group and checked state.' }, 400);
+  }
+  const list = await getShoppingListData(db, listId, true);
+  if (!list) return json({ error: 'Shopping list not found.' }, 404);
+  const ids = new Set(body.itemIds);
+  const group = list.items.find((item) => item.sourceItems?.length === ids.size
+    && item.sourceItems.every((source) => ids.has(source.id)));
+  if (!group) return json({ error: 'Shopping item group changed. Reload the list.' }, 409);
+  const statements = [];
+  for (let offset = 0; offset < body.itemIds.length; offset += 90) {
+    const chunk = body.itemIds.slice(offset, offset + 90);
+    statements.push(db.prepare(`UPDATE shopping_list_items SET checked = ? WHERE list_id = ? AND id IN (${chunk.map(() => '?').join(',')})`)
+      .bind(Number(body.checked), listId, ...chunk));
+  }
+  statements.push(db.prepare('UPDATE shopping_lists SET updated_at = ? WHERE id = ?').bind(Date.now(), listId));
+  await db.batch(statements);
+  return json({ checked: body.checked });
 }
 
 async function addShoppingItem(request, db, listId) {
@@ -1315,67 +1217,4 @@ function toShoppingItem(item) {
     position: item.position,
     sectionCode: item.section_code ?? '',
   };
-}
-
-async function readBody(request, maxBytes = 64 * 1024) {
-  const text = await request.text();
-  if (encoder.encode(text).length > maxBytes) throw new ApiError(413, 'Request body too large.');
-  try {
-    const value = JSON.parse(text || '{}');
-    return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
-  } catch {
-    throw new ApiError(400, 'Invalid request body.');
-  }
-}
-
-class ApiError extends Error {
-  constructor(status, message) {
-    super(message);
-    this.status = status;
-  }
-}
-
-function cleanText(value, maxLength) {
-  return typeof value === 'string' ? value.trim().slice(0, maxLength) : '';
-}
-
-function constantTimeEqual(left, right) {
-  const a = encoder.encode(left);
-  const b = encoder.encode(right);
-  let difference = a.length ^ b.length;
-  for (let i = 0; i < Math.max(a.length, b.length); i += 1) difference |= (a[i] ?? 0) ^ (b[i] ?? 0);
-  return difference === 0;
-}
-
-function randomToken() {
-  const bytes = crypto.getRandomValues(new Uint8Array(32));
-  return btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
-}
-
-async function sha256(value) {
-  const digest = await crypto.subtle.digest('SHA-256', encoder.encode(value));
-  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
-}
-
-function readCookie(request, name) {
-  const cookie = request.headers.get('Cookie')?.split(';').map((part) => part.trim())
-    .find((part) => part.startsWith(`${name}=`));
-  return cookie?.slice(name.length + 1) ?? '';
-}
-
-function sessionCookie(request, token) {
-  const secure = new URL(request.url).protocol === 'https:' ? '; Secure' : '';
-  return `${SESSION_COOKIE}=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${SESSION_TTL_SECONDS}${secure}`;
-}
-
-function expiredCookie(request) {
-  const secure = new URL(request.url).protocol === 'https:' ? '; Secure' : '';
-  return `${SESSION_COOKIE}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0${secure}`;
-}
-
-function json(body, status = 200, headers = {}) {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...headers },
-  });
 }

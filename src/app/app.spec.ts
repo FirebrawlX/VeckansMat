@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { App, canCreateShoppingListForWeek, getShoppingWeekStart, isShoppingWeekClosed } from './app';
-import { getOfferMenuWeekStart } from './week-date';
+import { getOfferMenuWeekStart } from './core/week-date';
+import { Recipe, FamilyApiService, ShoppingList, WeeklyPlan } from './core/family-api.service';
 
 describe('App', () => {
   it('uses the following Monday as the shopping week on Saturday and Sunday', () => {
@@ -85,5 +86,275 @@ describe('App', () => {
     ];
 
     expect(app.filteredIngredientInventory.map((item) => item.name)).toEqual(['Banan', 'Äpple', 'Mjölk']);
+  });
+
+  it('creates a weekly suggestion with requested categories and lunch without duplicates', () => {
+    const app = TestBed.createComponent(App).componentInstance;
+    const recipe = (id: string, foodType: Recipe['foodType'], mealKind: Recipe['mealKind']): Recipe => ({
+      id, title: id, foodType, mealKind, description: '', prepMinutes: null, cookMinutes: null,
+      servings: null, difficulty: 'easy', favorite: true, kidFriendly: false, confirmed: false,
+      ingredients: [], steps: [], createdAt: 0, updatedAt: 0,
+    });
+    app.recipes = [recipe('meat', 'meat', 'dinner'), recipe('fish', 'fish', 'dinner'), recipe('lunch', 'other', 'lunch')];
+    app.preferences = { dinners: 2, chicken: 0, meat: 1, fish: 1, vegetarian: 0, easy: 1, kidFriendly: 0, favorites: 1, lunch: 1 };
+    const random = vi.spyOn(Math, 'random').mockReturnValue(0);
+    try {
+      app.randomizeWeek();
+      expect(app.planDraft).toEqual([
+        { recipeId: 'meat', type: 'dinner', eaten: false },
+        { recipeId: 'fish', type: 'dinner', eaten: false },
+        { recipeId: 'lunch', type: 'lunch', eaten: false },
+      ]);
+    } finally {
+      random.mockRestore();
+    }
+  });
+
+  it('keeps the selected week and draft stable while saving a plan', async () => {
+    let finish!: (plan: WeeklyPlan) => void;
+    TestBed.overrideProvider(FamilyApiService, {
+      useValue: { saveWeeklyPlan: () => new Promise<WeeklyPlan>((resolve) => { finish = resolve; }) },
+    });
+    const app = TestBed.createComponent(App).componentInstance;
+    app.weekStart = '2026-11-30';
+    app.planDraft = [{ recipeId: 'recipe-1', type: 'dinner', eaten: false }];
+
+    const saving = app.savePlan();
+    app.shiftWeek(1);
+    app.removePlanEntry(0);
+    await app.cancelPlanEditing();
+    expect(app.weekStart).toBe('2026-11-30');
+    expect(app.planDraft).toHaveLength(1);
+
+    finish({ weekStart: '2026-11-30', updatedAt: 1, shoppingListId: null, meals: [] });
+    await saving;
+    expect(app.savedRecipeIds).toEqual([{ recipeId: 'recipe-1', type: 'dinner', eaten: false }]);
+  });
+
+  it('keeps the existing shopping list after saving a changed plan', async () => {
+    const list: ShoppingList = { id: 'list-1', title: 'Lista', createdAt: 1, updatedAt: 1, items: [] };
+    const plan: WeeklyPlan = {
+      weekStart: '2026-11-30', updatedAt: 2, shoppingListId: list.id,
+      meals: [{ day: 0, recipeId: 'recipe-1', recipeTitle: 'Soppa', type: 'dinner', eaten: false }],
+    };
+    TestBed.overrideProvider(FamilyApiService, {
+      useValue: { saveWeeklyPlan: async () => plan },
+    });
+    const app = TestBed.createComponent(App).componentInstance;
+    app.weekStart = plan.weekStart;
+    app.planDraft = [{ recipeId: 'recipe-1', type: 'dinner', eaten: false }];
+    app.shoppingList = list;
+
+    app.removePlanEntry(0);
+    expect(app.shoppingList).toEqual(list);
+    app.planDraft = [{ recipeId: 'recipe-1', type: 'dinner', eaten: false }];
+    await app.savePlan();
+
+    expect(app.shoppingList).toEqual(list);
+    expect(app.planMessage).toContain('oförändrad');
+    expect(app.weekError).toBe('');
+  });
+
+  it('asks the user to reload if another device linked a list during the plan save', async () => {
+    const plan: WeeklyPlan = {
+      weekStart: '2026-11-30', updatedAt: 2, shoppingListId: 'list-1',
+      meals: [{ day: 0, recipeId: 'recipe-1', recipeTitle: 'Soppa', type: 'dinner', eaten: false }],
+    };
+    TestBed.overrideProvider(FamilyApiService, {
+      useValue: { saveWeeklyPlan: async () => plan },
+    });
+    const app = TestBed.createComponent(App).componentInstance;
+    app.weekStart = plan.weekStart;
+    app.planDraft = [{ recipeId: 'recipe-1', type: 'dinner', eaten: false }];
+
+    await app.savePlan();
+
+    expect(app.planAccepted).toBe(true);
+    expect(app.weeklyPlan).toEqual(plan);
+    expect(app.weekError).toContain('Planen är sparad');
+  });
+
+  it('updates the stored meal position even if earlier meals are missing', async () => {
+    const calls: number[] = [];
+    TestBed.overrideProvider(FamilyApiService, {
+      useValue: { setWeeklyMealEaten: async (_week: string, position: number) => { calls.push(position); } },
+    });
+    const app = TestBed.createComponent(App).componentInstance;
+    app.weekStart = '2026-11-30';
+    app.weeklyPlan = {
+      weekStart: app.weekStart, updatedAt: 1, shoppingListId: null,
+      meals: [{ day: 3, recipeId: 'recipe-1', recipeTitle: 'Soppa', type: 'dinner', eaten: false }],
+    };
+    app.planDraft = [{ recipeId: 'recipe-1', type: 'dinner', eaten: false }];
+    app.savedRecipeIds = app.planDraft.map((entry) => ({ ...entry }));
+    app.planAccepted = true;
+
+    await app.toggleMealEaten(0);
+
+    expect(calls).toEqual([3]);
+    expect(app.planDraft[0].eaten).toBe(true);
+  });
+
+  it('does not replace a newly selected list when an older refresh completes', async () => {
+    let finish!: (list: ShoppingList) => void;
+    TestBed.overrideProvider(FamilyApiService, {
+      useValue: { getShoppingList: () => new Promise<ShoppingList>((resolve) => { finish = resolve; }) },
+    });
+    const app = TestBed.createComponent(App).componentInstance;
+    const oldList = { id: 'old', title: 'Old', createdAt: 0, updatedAt: 0, items: [] };
+    const newList = { id: 'new', title: 'New', createdAt: 0, updatedAt: 0, items: [] };
+    app.shoppingList = oldList;
+    const refreshing = app.refreshShoppingListData();
+    app.shoppingList = newList;
+    finish(oldList);
+    await refreshing;
+
+    expect(app.shoppingList).toEqual(newList);
+  });
+
+  it('does not send conflicting checks for an item while its update is pending', async () => {
+    let finish!: () => void;
+    const updateShoppingItem = vi.fn(() => new Promise<void>((resolve) => { finish = resolve; }));
+    TestBed.overrideProvider(FamilyApiService, { useValue: { updateShoppingItem } });
+    const app = TestBed.createComponent(App).componentInstance;
+    const item = { id: 'item', name: 'Mjölk', amount: '', unit: '', checked: false, isOffer: false, recipeId: null, position: 0, sectionCode: '' };
+    app.shoppingList = { id: 'list', title: 'Lista', createdAt: 0, updatedAt: 0, items: [item] };
+
+    const first = app.toggleShoppingItem(item);
+    await app.toggleShoppingItem(app.shoppingList.items[0]);
+    expect(updateShoppingItem).toHaveBeenCalledTimes(1);
+    expect(app.togglingShoppingItemIds.has(item.id)).toBe(true);
+    finish();
+    await first;
+    expect(app.togglingShoppingItemIds.has(item.id)).toBe(false);
+    expect(app.shoppingList.items[0].checked).toBe(true);
+  });
+
+  it('does not modify another list when a pending check fails', async () => {
+    let fail!: (error: Error) => void;
+    TestBed.overrideProvider(FamilyApiService, {
+      useValue: { updateShoppingItem: () => new Promise<void>((_resolve, reject) => { fail = reject; }) },
+    });
+    const app = TestBed.createComponent(App).componentInstance;
+    const item = { id: 'item', name: 'Mjölk', amount: '', unit: '', checked: false, isOffer: false, recipeId: null, position: 0, sectionCode: '' };
+    app.shoppingList = { id: 'old', title: 'Old', createdAt: 0, updatedAt: 0, items: [item] };
+
+    const pending = app.toggleShoppingItem(item);
+    const newList = { id: 'new', title: 'New', createdAt: 0, updatedAt: 0, items: [] };
+    app.shoppingList = newList;
+    fail(new Error('Network failed'));
+    await pending;
+
+    expect(app.shoppingList).toEqual(newList);
+    expect(app.togglingShoppingItemIds.size).toBe(0);
+  });
+
+  it('checks every original row of a grouped item and requires a refresh after an uncertain result', async () => {
+    const checkShoppingItemGroup = vi.fn().mockResolvedValueOnce({ checked: true }).mockRejectedValueOnce(new Error('Offline'));
+    TestBed.overrideProvider(FamilyApiService, { useValue: { checkShoppingItemGroup } });
+    const app = TestBed.createComponent(App).componentInstance;
+    const source = { id: 's1', name: 'Morot', amount: '1', unit: 'st', checked: false, isOffer: false, recipeId: 'r1', position: 0, sectionCode: '' };
+    const item = { ...source, sourceItems: [source, { ...source, id: 's2', recipeId: 'r2' }] };
+    app.shoppingList = { id: 'list', title: 'Lista', createdAt: 0, updatedAt: 0, items: [item] };
+
+    await app.toggleShoppingItem(item);
+    expect(checkShoppingItemGroup).toHaveBeenCalledWith('list', ['s1', 's2'], true);
+    expect(app.shoppingList.items[0].sourceItems?.every((row) => row.checked)).toBe(true);
+
+    await app.toggleShoppingItem(app.shoppingList.items[0]);
+    expect(app.shoppingList.items[0].checked).toBe(true);
+    expect(app.groupedListNeedsRefresh).toBe(true);
+    await app.toggleShoppingItem(app.shoppingList.items[0]);
+    expect(checkShoppingItemGroup).toHaveBeenCalledTimes(2);
+  });
+
+  it('reports a saved individual row separately from a failed list refresh', async () => {
+    const updateShoppingItem = vi.fn().mockResolvedValue({});
+    const getShoppingList = vi.fn().mockRejectedValue(new Error('Offline'));
+    TestBed.overrideProvider(FamilyApiService, { useValue: { updateShoppingItem, getShoppingList } });
+    const app = TestBed.createComponent(App).componentInstance;
+    const source = { id: 's1', name: 'Morot', amount: '1', unit: 'st', checked: false, isOffer: false, recipeId: 'r1', position: 0, sectionCode: '' };
+    app.shoppingList = { id: 'list', title: 'Lista', createdAt: 0, updatedAt: 0, items: [
+      { ...source, sourceItems: [source, { ...source, id: 's2' }] },
+    ] };
+    app.editShoppingItem(source);
+    app.editingShoppingItemDraft.amount = '3';
+
+    await app.saveShoppingItem(source, true);
+
+    expect(updateShoppingItem).toHaveBeenCalledWith('s1', { name: 'Morot', amount: '3', unit: 'st' });
+    expect(app.groupedListNeedsRefresh).toBe(true);
+    expect(app.shoppingItemError).toContain('Ändringen sparades');
+  });
+
+  it('requires a refresh when deleting a grouped row has an uncertain outcome', async () => {
+    TestBed.overrideProvider(FamilyApiService, { useValue: { deleteShoppingItem: vi.fn().mockRejectedValue(new Error('Offline')) } });
+    const app = TestBed.createComponent(App).componentInstance;
+    const source = { id: 's1', name: 'Morot', amount: '1', unit: 'st', checked: false, isOffer: false, recipeId: 'r1', position: 0, sectionCode: '' };
+    app.shoppingList = { id: 'list', title: 'Lista', createdAt: 0, updatedAt: 0, items: [
+      { ...source, sourceItems: [source, { ...source, id: 's2' }] },
+    ] };
+    app.expandedShoppingItemId = 's1';
+
+    await app.deleteShoppingItem(source, true);
+
+    expect(app.groupedListNeedsRefresh).toBe(true);
+    expect(app.expandedShoppingItemId).toBeNull();
+    expect(app.shoppingItemError).toContain('kunde inte bekräftas');
+  });
+
+  it('does not add an item to another list when a pending add completes', async () => {
+    let finish!: (item: ShoppingList['items'][number]) => void;
+    TestBed.overrideProvider(FamilyApiService, {
+      useValue: { addShoppingItem: () => new Promise<ShoppingList['items'][number]>((resolve) => { finish = resolve; }) },
+    });
+    const app = TestBed.createComponent(App).componentInstance;
+    const item = { id: 'item', name: 'Mjölk', amount: '', unit: '', checked: false, isOffer: false, recipeId: null, position: 0, sectionCode: '' };
+    app.shoppingList = { id: 'old', title: 'Old', createdAt: 0, updatedAt: 0, items: [] };
+    app.shoppingItemDraft.name = 'Mjölk';
+    const pending = app.addShoppingItem();
+    const newList = { id: 'new', title: 'New', createdAt: 0, updatedAt: 0, items: [] };
+    app.shoppingList = newList;
+    finish(item);
+    await pending;
+
+    expect(app.shoppingList).toEqual(newList);
+    expect(app.shoppingItemMessage).not.toBe('Tillagd i listan.');
+  });
+
+  it('does not apply an item edit to a newly selected list', async () => {
+    let finish!: (item: ShoppingList['items'][number]) => void;
+    TestBed.overrideProvider(FamilyApiService, {
+      useValue: { updateShoppingItem: () => new Promise<ShoppingList['items'][number]>((resolve) => { finish = resolve; }) },
+    });
+    const app = TestBed.createComponent(App).componentInstance;
+    const item = { id: 'item', name: 'Mjölk', amount: '', unit: '', checked: false, isOffer: false, recipeId: null, position: 0, sectionCode: '' };
+    app.shoppingList = { id: 'old', title: 'Old', createdAt: 0, updatedAt: 0, items: [item] };
+    app.editShoppingItem(item);
+    const pending = app.saveShoppingItem(item);
+    const newList = { id: 'new', title: 'New', createdAt: 0, updatedAt: 0, items: [] };
+    app.shoppingList = newList;
+    finish({ ...item, amount: '2' });
+    await pending;
+
+    expect(app.shoppingList).toEqual(newList);
+    expect(app.shoppingItemMessage).not.toBe('Ändringen är sparad.');
+  });
+
+  it('restores only the failed deletion without undoing other list changes', async () => {
+    let fail!: (error: Error) => void;
+    TestBed.overrideProvider(FamilyApiService, {
+      useValue: { deleteShoppingItem: () => new Promise<void>((_resolve, reject) => { fail = reject; }) },
+    });
+    const app = TestBed.createComponent(App).componentInstance;
+    const item = { id: 's1', name: 'Morot', amount: '1', unit: 'st', checked: false, isOffer: false, recipeId: null, position: 0, sectionCode: '' };
+    const other = { ...item, id: 's2', name: 'Mjölk', position: 1 };
+    app.shoppingList = { id: 'list', title: 'Lista', createdAt: 0, updatedAt: 0, items: [item, other] };
+    const pending = app.deleteShoppingItem(item);
+    app.shoppingList = { ...app.shoppingList, items: [{ ...other, checked: true }] };
+    fail(new Error('Offline'));
+    await pending;
+
+    expect(app.shoppingList.items).toEqual([item, { ...other, checked: true }]);
   });
 });

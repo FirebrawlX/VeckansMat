@@ -6,7 +6,7 @@ import {
   getCurrentCoopWeekCode,
   getIsoWeekRange,
   normalizeAutomatedOfferPayload,
-} from '../server/coop-offer-automation.js';
+} from '../server/offers/coop-offer-automation.js';
 
 const STORE_ID = 'coop-lund';
 const STORE_NAME = 'Stora Coop Lund';

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseCoopOfferPages } from './offer-pdf-extractor';
 import type { PositionedPdfText } from './offer-pdf-extractor';
-import { parseCoopPriceToken } from './coop-price';
+import { parseCoopPriceToken } from '../../../shared/coop-price';
 
 function item(str: string, x: number, y: number, fontSize = 10): PositionedPdfText {
   return { str, x, y, fontSize };
