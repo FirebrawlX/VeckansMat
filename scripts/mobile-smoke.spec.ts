@@ -148,6 +148,22 @@ describe('mobile planning layout', () => {
       };
       await page.goto(origin);
       await page.getByRole('heading', { name: 'Välkommen hem.' }).waitFor();
+      const brand = page.locator('.brand img');
+      const brandSource = await brand.getAttribute('src');
+      expect(await brand.evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth > 0)).toBe(true);
+      expect(brandSource).toBe(await page.locator('link[rel="icon"][type="image/svg+xml"]').getAttribute('href'));
+      const picker = page.getByRole('group', { name: 'Välj färgtema' });
+      const pickerBounds = await picker.boundingBox();
+      const cardBounds = await page.locator('.unlock-card').boundingBox();
+      expect(pickerBounds).not.toBeNull();
+      expect(cardBounds).not.toBeNull();
+      expect(pickerBounds!.x + pickerBounds!.width).toBeGreaterThan(width - 40);
+      expect(pickerBounds!.y + pickerBounds!.height).toBeLessThan(cardBounds!.y);
+      for (const name of ['Ljust', 'Mörkt']) {
+        const bounds = await picker.getByRole('button', { name, exact: true }).boundingBox();
+        expect(bounds?.width).toBeGreaterThanOrEqual(44);
+        expect(bounds?.height).toBeGreaterThanOrEqual(44);
+      }
       expect(await page.locator('html').getAttribute('data-theme')).toBe('dark');
       await checkContrast('unlock');
       await page.getByRole('button', { name: 'Ljust' }).click();
@@ -166,6 +182,16 @@ describe('mobile planning layout', () => {
       await page.getByRole('button', { name: /Lås upp kokboken/ }).click();
       await page.getByRole('heading', { name: 'Vad är ni sugna på?' }).waitFor();
       expect(await page.getByRole('group', { name: 'Välj färgtema' }).count()).toBe(0);
+      expect(await page.locator('.brand img').getAttribute('src')).toBe(brandSource);
+      const lock = page.getByRole('button', { name: 'Lås appen' });
+      for (const theme of ['light', 'dark']) {
+        await page.evaluate((value) => document.documentElement.dataset['theme'] = value, theme);
+        expect(await lock.evaluate((button) => getComputedStyle(button).backgroundColor)).toBe('rgba(0, 0, 0, 0)');
+        const bounds = await lock.boundingBox();
+        expect(bounds?.height).toBeGreaterThanOrEqual(44);
+        expect(bounds?.width).toBeGreaterThanOrEqual(44);
+      }
+      expect(await page.locator('body').textContent()).not.toContain('✳');
       await page.reload();
       await page.getByRole('heading', { name: 'Vad är ni sugna på?' }).waitFor();
       expect(await page.locator('html').getAttribute('data-theme')).toBe('dark');
