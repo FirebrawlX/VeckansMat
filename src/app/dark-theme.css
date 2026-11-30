@@ -1,0 +1,113 @@
+.theme-picker{margin-top:20px;padding-top:16px;display:flex;align-items:center;justify-content:center;gap:6px;border-top:1px solid #eeeee7;color:#85877d;font-size:11px}
+.theme-picker>span{margin-right:5px}
+.theme-picker button{min-height:32px;padding:0 10px;border:1px solid transparent;border-radius:7px;background:transparent;color:#737b6b;font:inherit;cursor:pointer}
+.theme-picker button[aria-pressed=true]{border-color:#dbe4d3;background:#eff4e9;color:#526a43;font-weight:600}
+.theme-picker button:focus-visible{outline:2px solid #91a77e;outline-offset:2px}
+
+html[data-theme=dark]{
+  color-scheme:dark;
+  --background:#18191a;
+  --foreground:#f0f1ee;
+  --card:#25272a;
+  --card-foreground:#f0f1ee;
+  --popover:#25272a;
+  --popover-foreground:#f0f1ee;
+  --primary:#7c9f69;
+  --primary-foreground:#101a11;
+  --secondary:#34373a;
+  --secondary-foreground:#f0f1ee;
+  --muted:#303337;
+  --muted-foreground:#c9cdca;
+  --accent:#39443b;
+  --accent-foreground:#f0f1ee;
+  --destructive:#e7a89c;
+  --border:#545b5b;
+  --input:#545b5b;
+  --ring:#a9c897;
+}
+
+html[data-theme=dark] body :is(h1,h2,h3,h4,p,div,section,article,span,strong,small,label,li,button,a,input,select,option,textarea,blockquote,summary,b){
+  color:#f0f1ee!important;
+}
+html[data-theme=dark] :is(.app-shell,.auth-screen){
+  background:#18191a!important;
+  color:#f0f1ee!important;
+}
+html[data-theme=dark] :is(.unlock-card,.preference-builder,.week-switcher,.no-recipes-card,.no-list-card,.empty-card,.load-error,.bank-card,.shopping-summary-strip,.manual-shopping-form,.aisle-card,.aisle-card>header,.section-settings,.shopping-archive-lock,.recipe-card,.recipe-form,.recipe-detail-section,.recipe-delete-confirm,.plan-unlock-form,.inventory-row,.pantry-manager,.pantry-add-form,.offers-store-heading,.offer-department,.offer-department-heading,.offer-card,.offer-import,.offer-review-card){
+  background:#25272a!important;
+  border-color:#545b5b!important;
+  box-shadow:none!important;
+}
+html[data-theme=dark] :is(.bank-card-eaten,.week-target-note,.section-settings-toggle,.offer-import-dates,.offer-complete-review,.offer-review-card blockquote,.offers-validity,.offers-review-state,.pantry-manager-toggle:hover,.offer-upload,.offer-import-success,.ingredient-row){
+  background:#303337!important;
+  border-color:#545b5b!important;
+}
+html[data-theme=dark] :is(.topbar,.collection-toolbar,.form-section,.ingredient-head,.inventory-toolbar,.aisle-card li,.pantry-manager-panel,.pantry-saved-item,.theme-picker){
+  border-color:#545b5b!important;
+}
+html[data-theme=dark] :is(.text-input,.pin-form input,.plan-unlock-form input,.recipe-delete-confirm input,.section-select,.search-box,.dinner-select){
+  background:#1b1d1f!important;
+  border-color:#6a7271!important;
+  color:#f4f5f2!important;
+}
+html[data-theme=dark] .search-box input{background:transparent!important}
+html[data-theme=dark] :is(input,textarea)::placeholder{color:#c9cdca!important;opacity:1}
+html[data-theme=dark] :is(.text-input,.pin-form input,.plan-unlock-form input,.recipe-delete-confirm input,.section-select,.search-box,.dinner-select):focus{
+  border-color:#b7d2a7!important;
+  outline-color:#b7d2a7!important;
+}
+html[data-theme=dark] :is(.button-soft,.icon-action,.section-pill,.inventory-save,.offer-add-button,.bank-type-toggle,.bank-remove,.bank-recipe-select,.meal-eaten-toggle,.item-check,.week-switcher button,.preference-counts button,.theme-picker button[aria-pressed=true],.ingredient-section-compact,.remove-button,.section-setting .text-button,.lock-button,.recipe-confirm-button){
+  background:#383d3e!important;
+  border-color:#777f7a!important;
+  color:#f4f5f2!important;
+}
+html[data-theme=dark] :is(.button-primary,.summary-generate,.meal-eaten-toggle[aria-pressed=true],.item-check[aria-pressed=true]){
+  background:#496c3f!important;
+  border-color:#89aa79!important;
+  color:#fff!important;
+}
+html[data-theme=dark] :is(.button-primary,.summary-generate,.meal-eaten-toggle[aria-pressed=true],.item-check[aria-pressed=true]) *{color:#fff!important}
+html[data-theme=dark] :is(.button-soft,.icon-action,.section-pill,.inventory-save,.offer-add-button,.bank-type-toggle,.bank-remove,.bank-recipe-select,.meal-eaten-toggle,.week-switcher button,.preference-counts button):hover:not(:disabled){
+  background:#48504b!important;
+}
+html[data-theme=dark] :is(button,select):disabled{opacity:.7}
+html[data-theme=dark] :is(.button-primary,.button-soft,.inventory-save,.offer-add-button,.bank-recipe-select,.preference-counts button):disabled{
+  background:#343638!important;
+  border-color:#616766!important;
+  color:#c9cdca!important;
+}
+html[data-theme=dark] :is(.brand-mark,.editor-illustration,.no-recipes-icon,.shopping-strip-icon,.shopping-strip-week,.section-settings-toggle>span:first-child,.section-order,.section-number,.aisle-count,.pantry-manager-icon,.pantry-manager-count,.pantry-manager-action,.shopping-archive-lock-icon,.accepted-week-state>span,.recipe-trait,.recipe-time,.recipe-status-favorite,.recipe-status-confirmed,.offer-expiry,.offer-conditions li,.offer-upload>span:first-child,.item-recipe-count,.item-recipe-chip,.preference-counts>div,.toggle-option,.recipe-art-symbol,.success-art,.success-art>span,.state-icon){
+  background:#3c4240!important;
+  border-color:#777f7a!important;
+  color:#f0f1ee!important;
+}
+html[data-theme=dark] :is(.bank-art,.bank-art.art-fish,.bank-art.art-vegetarian,.recipe-art,.recipe-art.art-fish,.recipe-art.art-meat,.recipe-art.art-vegetarian,.plate){
+  background:#3c4740!important;
+  border-color:#777f7a!important;
+  color:#d6e1d1!important;
+}
+html[data-theme=dark] :is(.muted,.eyebrow,.unlock-foot,.theme-picker>span,.family-label,.week-switcher small,.week-target-note small,.preference-tip,.bank-toolbar p,.bank-type,.bank-food-type,.bank-badges,.accepted-plan-caption,.shopping-heading p,.item-amount,.item-recipe-sources,.inventory-item-name small,.inventory-section span,.inventory-count,.form-note,.optional-label,.ingredient-head,.recipe-meta,.recipe-description,.collection-footer,.pantry-manager-intro,.pantry-manager-note,.pantry-saved-heading,.offers-list-hint,.offers-import-date,.offer-brand,.offer-details,.offer-price-row>span,.offer-upload small,.offer-file-summary,.offer-import-dates p,.offer-review-confidence){
+  color:#c9cdca!important;
+}
+html[data-theme=dark] :is(.eyebrow,.brand-accent,.heading-spark,.plan-saved-note,.inline-success,.offer-price-row strong,.add-row-button,.recipe-subtle-action,.inventory-link,.back-link,.text-button){
+  color:#c6e0b7!important;
+}
+html[data-theme=dark] :is(.planner-alert,.form-error,.offer-import-alert,.offers-load-error,.offer-add-error,.offer-duplicate-warning,.offer-field-note,.offer-import-warnings){
+  background:#4a302a!important;
+  border-color:#a96e5c!important;
+  color:#ffe0d5!important;
+}
+html[data-theme=dark] :is(.button-danger,.danger-action,.pantry-remove){
+  background:#4a302a!important;
+  border-color:#a96e5c!important;
+  color:#ffe0d5!important;
+}
+html[data-theme=dark] .offer-item-badge{background:#a34f35!important;color:#fff!important}
+html[data-theme=dark] .item-checked .item-copy strong{color:#c9cdca!important}
+html[data-theme=dark] .main-nav button:is(.active,:hover:not(:disabled)){background:#3b4740!important}
+html[data-theme=dark] .toggle-option:has(input:checked){background:#3b4740!important;border-color:#a9c897!important}
+html[data-theme=dark] .toggle-option input:checked+.toggle-check{background:#496c3f!important}
+html[data-theme=dark] .progress-ring{background:conic-gradient(#a6c590 var(--progress),#3c4240 0)!important}
+html[data-theme=dark] .progress-ring>span{background:#25272a!important}
+html[data-theme=dark] .form-actions{background:#18191a!important;border-color:#545b5b!important}
+html[data-theme=dark] :is(.button,.text-button,.back-link,.theme-picker button,.icon-action,.inventory-save,.bank-recipe-select):focus-visible{outline:2px solid #c6e0b7!important;outline-offset:2px}

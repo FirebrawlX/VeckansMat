@@ -14,6 +14,11 @@
         <button class="button button-primary button-full" type="submit" [disabled]="auth.isUnlocking()">{{ auth.isUnlocking() ? 'Kontrollerar PIN…' : 'Lås upp kokboken' }} <span aria-hidden="true">{{ auth.isUnlocking() ? '◌' : '→' }}</span></button>
       </form>
       <p class="unlock-foot">Ett litet hem för allt gott.</p>
+      <div class="theme-picker" role="group" aria-label="Välj färgtema">
+        <span>Tema</span>
+        <button type="button" (click)="setTheme('light')" [attr.aria-pressed]="theme === 'light'"><span aria-hidden="true">☼</span> Ljust</button>
+        <button type="button" (click)="setTheme('dark')" [attr.aria-pressed]="theme === 'dark'"><span aria-hidden="true">☾</span> Mörkt</button>
+      </div>
     </section>
   </main>
 } @else {
@@ -34,21 +39,8 @@
         @else {
           @if (planDraft.length === 0) {
             <section class="preference-builder" aria-labelledby="preference-heading">
-              <div class="preference-intro"><p class="eyebrow">VECKANS SMAK, PÅ ERT SÄTT</p><h2 id="preference-heading">Vad är ni sugna på?</h2><p>Tryck för att välja ungefär vad veckans receptbank ska innehålla. Allt är valfritt.</p></div>
+              <div class="preference-intro"><p class="eyebrow">VECKANS SMAK, PÅ ERT SÄTT</p><h2 id="preference-heading">Vad är ni sugna på?</h2><p>Välj hur många middagar och luncher veckans receptbank ska innehålla.</p></div>
               <div class="preference-counts"><div><span>✳</span><strong>Middagar</strong><button type="button" (click)="adjustPreference('dinners', -1)" [disabled]="preferences.dinners === 0" aria-label="Färre middagar">−</button><b>{{ preferences.dinners }}</b><button type="button" (click)="adjustPreference('dinners', 1)" aria-label="Fler middagar">＋</button></div><div><span>☼</span><strong>Luncher</strong><button type="button" (click)="adjustPreference('lunch', -1)" [disabled]="preferences.lunch === 0" aria-label="Färre luncher">−</button><b>{{ preferences.lunch }}</b><button type="button" (click)="adjustPreference('lunch', 1)" aria-label="Fler luncher">＋</button></div></div>
-              <div class="preference-grid">
-                <div class="preference-group"><span class="preference-label">MATEN</span><div class="preference-chips">
-                  <div class="preference-chip"><button type="button" (click)="adjustPreference('meat', -1)" [disabled]="preferences.meat === 0" aria-label="Färre kött">−</button><button type="button" (click)="adjustPreference('meat', 1)" aria-label="Lägg till kött"><span>🥩</span><span>Kött</span><b>{{ preferences.meat }}</b></button></div>
-                  <div class="preference-chip"><button type="button" (click)="adjustPreference('chicken', -1)" [disabled]="preferences.chicken === 0" aria-label="Färre kyckling"><span>−</span></button><button type="button" (click)="adjustPreference('chicken', 1)" aria-label="Lägg till kyckling"><span>🍗</span><span>Kyckling</span><b>{{ preferences.chicken }}</b></button></div>
-                  <div class="preference-chip"><button type="button" (click)="adjustPreference('fish', -1)" [disabled]="preferences.fish === 0" aria-label="Färre fisk">−</button><button type="button" (click)="adjustPreference('fish', 1)" aria-label="Lägg till fisk"><span>🐟</span><span>Fisk</span><b>{{ preferences.fish }}</b></button></div>
-                  <div class="preference-chip"><button type="button" (click)="adjustPreference('vegetarian', -1)" [disabled]="preferences.vegetarian === 0" aria-label="Färre vego">−</button><button type="button" (click)="adjustPreference('vegetarian', 1)" aria-label="Lägg till vegetariskt"><span>🌿</span><span>Vego</span><b>{{ preferences.vegetarian }}</b></button></div>
-                </div></div>
-                <div class="preference-group"><span class="preference-label">SÅ SKA DET KÄNNAS</span><div class="preference-chips">
-                  <div class="preference-chip"><button type="button" (click)="adjustPreference('easy', -1)" [disabled]="preferences.easy === 0" aria-label="Färre enkla">−</button><button type="button" (click)="adjustPreference('easy', 1)" aria-label="Lägg till enkel rätt"><span>⚡</span><span>Enkelt</span><b>{{ preferences.easy }}</b></button></div>
-                  <div class="preference-chip"><button type="button" (click)="adjustPreference('kidFriendly', -1)" [disabled]="preferences.kidFriendly === 0" aria-label="Färre barnvänliga">−</button><button type="button" (click)="adjustPreference('kidFriendly', 1)" aria-label="Lägg till barnvänlig rätt"><span>☺</span><span>Barnvänligt</span><b>{{ preferences.kidFriendly }}</b></button></div>
-                  <div class="preference-chip"><button type="button" (click)="adjustPreference('favorites', -1)" [disabled]="preferences.favorites === 0" aria-label="Färre favoriter">−</button><button type="button" (click)="adjustPreference('favorites', 1)" aria-label="Lägg till favoriter"><span>♥</span><span>Favoriter</span><b>{{ preferences.favorites }}</b></button></div>
-                </div></div>
-              </div>
               <p class="preference-tip">Tryck på − eller + för att ändra antalet.</p>
               @if (planMessage) {<p class="plan-saved-note" role="status">✓ {{ planMessage }}</p>}
               <button class="button button-primary preference-generate" type="button" (click)="randomizeWeek()" [disabled]="planSaving || recipes.length === 0"><span aria-hidden="true">✳</span> Skapa veckans förslag <b aria-hidden="true">→</b></button>
@@ -86,8 +78,14 @@
                           @if (recipe.kidFriendly) {<span title="Barnvänligt" aria-label="Barnvänligt">☺ Barnvänligt</span>}
                         </div>
                       </div>
-                      <button class="bank-type-toggle" type="button" (click)="randomizeEntry(i)" [disabled]="planSaving" [attr.aria-label]="'Byt förslag för ' + recipe.title" title="Byt till ett annat förslag">↻</button>
-                      <button class="bank-remove" type="button" (click)="removePlanEntry(i)" [disabled]="planSaving" [attr.aria-label]="'Ta bort ' + recipe.title">×</button>
+                      <div class="bank-card-controls">
+                        <select #recipeChoice class="bank-recipe-select" [disabled]="planSaving || replacementRecipes(i).length === 0" [attr.aria-label]="'Välj recept istället för ' + recipe.title" title="Välj ett recept" (change)="selectPlanRecipe(i, recipeChoice.value); recipeChoice.value = ''">
+                          <option value="" selected disabled>Välj</option>
+                          @for (alternative of replacementRecipes(i); track alternative.id) { <option [value]="alternative.id">{{ alternative.title }}</option> }
+                        </select>
+                        <button class="bank-type-toggle" type="button" (click)="randomizeEntry(i)" [disabled]="planSaving" [attr.aria-label]="'Byt förslag för ' + recipe.title" title="Byt till ett annat förslag">↻</button>
+                        <button class="bank-remove" type="button" (click)="removePlanEntry(i)" [disabled]="planSaving" [attr.aria-label]="'Ta bort ' + recipe.title">×</button>
+                      </div>
                     </article>
                   }
                 }
@@ -196,7 +194,7 @@
                           <span class="item-copy">
                             <span class="item-main">
                               <strong>{{ item.name }}</strong>
-                              @if (item.isOffer) {<span class="offer-item-badge" aria-label="Erbjudande">%</span>}
+                              @if (item.isOffer) {<span class="offer-item-badge" aria-label="Erbjudande" title="Vara från erbjudande">%</span>}
                               @if (item.amount || item.unit) {<small class="item-amount">{{ item.amount }} {{ item.unit }}</small>}
                             </span>
                             @if (item.recipeTitles?.length) {
@@ -291,8 +289,8 @@
         @else {
           <div class="recipe-grid">@for (recipe of filteredRecipes; track recipe.id; let index = $index) {
             <article class="recipe-card" [style.--card-index]="index % 6" role="button" tabindex="0" (click)="openRecipe(recipe)" (keydown.enter)="openRecipe(recipe)" (keydown.space)="$event.preventDefault(); openRecipe(recipe)">
-              <div class="recipe-art" [class.art-vegetarian]="recipe.foodType === 'vegetarian' || recipe.foodType === 'vegan'" [class.art-fish]="recipe.foodType === 'fish'" [class.art-meat]="recipe.foodType === 'meat'"><span class="recipe-art-symbol" aria-hidden="true">{{ recipe.foodType === 'fish' ? '≈' : recipe.foodType === 'vegetarian' || recipe.foodType === 'vegan' ? '✳' : recipe.foodType === 'meat' ? '⌁' : '◌' }}</span><span class="recipe-status-icons">@if (recipe.favorite) { <span class="recipe-status-favorite" title="Favorit" aria-label="Favorit">♥</span> }@if (recipe.confirmed) { <span class="recipe-status-confirmed" title="Kontrollerat" aria-label="Kontrollerat">✓</span> }</span></div>
-              <div class="recipe-copy"><div class="recipe-meta"><span>{{ foodLabel(recipe.foodType) }}</span><span class="meta-dot">·</span><span>{{ recipe.ingredients.length }} ingredienser</span></div><h2>{{ recipe.title }}</h2>@if (recipe.description) { <p class="recipe-description">{{ recipe.description }}</p> }<div class="recipe-tags"><span class="recipe-trait recipe-type-icon" [class.trait-meat]="recipe.foodType === 'meat' || recipe.foodType === 'chicken'" [class.trait-fish]="recipe.foodType === 'fish'" [class.trait-vegetarian]="recipe.foodType === 'vegetarian' || recipe.foodType === 'vegan'" role="img" [attr.aria-label]="foodLabel(recipe.foodType)" [title]="foodLabel(recipe.foodType)">{{ foodIcon(recipe.foodType) }}</span>@if (recipe.prepMinutes || recipe.cookMinutes) { <span class="recipe-time">◷ {{ (recipe.prepMinutes || 0) + (recipe.cookMinutes || 0) }} min</span> }@if (recipe.kidFriendly) { <span class="recipe-trait" title="Barnvänligt" aria-label="Barnvänligt">☺</span> }@if (recipe.difficulty === 'easy') { <span class="recipe-trait" title="Enkelt" aria-label="Enkelt">⚡</span> }@else if (recipe.difficulty === 'hard') { <span class="recipe-trait" title="Avancerat" aria-label="Avancerat">✦</span> }</div></div>
+              <div class="recipe-art" [class.art-vegetarian]="recipe.foodType === 'vegetarian' || recipe.foodType === 'vegan'" [class.art-fish]="recipe.foodType === 'fish'" [class.art-meat]="recipe.foodType === 'meat' || recipe.foodType === 'chicken'"><span class="recipe-art-symbol" aria-hidden="true">{{ foodIcon(recipe.foodType) }}</span><span class="recipe-status-icons">@if (recipe.favorite) { <span class="recipe-status-favorite" title="Favorit" aria-label="Favorit">♥</span> }@if (recipe.confirmed) { <span class="recipe-status-confirmed" title="Kontrollerat" aria-label="Kontrollerat">✓</span> }</span></div>
+              <div class="recipe-copy"><div class="recipe-meta"><span>{{ foodLabel(recipe.foodType) }}</span><span class="meta-dot">·</span><span>{{ recipe.ingredients.length }} ingredienser</span></div><h2>{{ recipe.title }}</h2>@if (recipe.description) { <p class="recipe-description">{{ recipe.description }}</p> }<div class="recipe-tags">@if (recipe.cookMinutes) { <span class="recipe-time">◷ {{ recipe.cookMinutes }} min</span> }@if (recipe.kidFriendly) { <span class="recipe-trait" title="Barnvänligt" aria-label="Barnvänligt">☺</span> }@if (recipe.difficulty === 'easy') { <span class="recipe-trait" title="Enkelt" aria-label="Enkelt">⚡</span> }@else if (recipe.difficulty === 'hard') { <span class="recipe-trait" title="Avancerat" aria-label="Avancerat">✦</span> }</div></div>
             </article>
           }</div>
         }
@@ -340,7 +338,7 @@
             <label class="field-label" for="recipe-title">Receptets namn <span class="required-mark">*</span></label><input class="text-input title-input" id="recipe-title" name="title" [(ngModel)]="recipeForm.title" required maxlength="160" placeholder="Till exempel: Mormors köttbullar">
             <label class="field-label spaced" for="recipe-description">En liten beskrivning <span class="optional-label">VALFRITT</span></label><textarea class="text-input description-input" id="recipe-description" name="description" [(ngModel)]="recipeForm.description" maxlength="2000" rows="2" placeholder="Vad gör den här rätten extra god?"></textarea>
             <div class="detail-grid"><label class="field-label" for="meal-kind">Passar som<select class="text-input select-input" id="meal-kind" name="mealKind" [(ngModel)]="recipeForm.mealKind"><option value="dinner">Middag</option><option value="lunch">Lunch</option></select></label><label class="field-label" for="food-type">Typ av mat<select class="text-input select-input" id="food-type" name="foodType" [(ngModel)]="recipeForm.foodType"><option value="other">Lite av varje</option><option value="chicken">Kyckling</option><option value="meat">Kött</option><option value="fish">Fisk</option><option value="vegetarian">Vegetariskt</option><option value="vegan">Veganskt</option></select></label><label class="field-label" for="difficulty">Svårighetsgrad<select class="text-input select-input" id="difficulty" name="difficulty" [(ngModel)]="recipeForm.difficulty"><option value="easy">Enkelt</option><option value="medium">Medel</option><option value="hard">Avancerat</option></select></label></div>
-            <div class="detail-grid detail-grid-three"><label class="field-label" for="prep-time">Förberedelse <span class="optional-label">MIN</span><input class="text-input" id="prep-time" name="prepMinutes" type="number" min="0" max="1440" [(ngModel)]="recipeForm.prepMinutes" placeholder="–"></label><label class="field-label" for="cook-time">Tillagning <span class="optional-label">MIN</span><input class="text-input" id="cook-time" name="cookMinutes" type="number" min="0" max="1440" [(ngModel)]="recipeForm.cookMinutes" placeholder="–"></label><label class="field-label" for="servings">Portioner<input class="text-input" id="servings" name="servings" type="number" min="1" max="100" [(ngModel)]="recipeForm.servings" placeholder="–"></label></div>
+            <div class="detail-grid recipe-measures"><label class="field-label" for="cook-time">Tillagning <span class="optional-label">MIN</span><input class="text-input" id="cook-time" name="cookMinutes" type="number" min="0" max="1440" [(ngModel)]="recipeForm.cookMinutes" placeholder="–"></label><label class="field-label" for="servings">Portioner<input class="text-input" id="servings" name="servings" type="number" min="1" max="100" [(ngModel)]="recipeForm.servings" placeholder="–"></label></div>
             <div class="toggle-row"><label class="toggle-option"><input type="checkbox" name="favorite" [(ngModel)]="recipeForm.favorite"><span class="toggle-check">♥</span><span>En favorit</span></label><label class="toggle-option"><input type="checkbox" name="kidFriendly" [(ngModel)]="recipeForm.kidFriendly"><span class="toggle-check">☺</span><span>Barnvänlig</span></label></div>
           </section>
 

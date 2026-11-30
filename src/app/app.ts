@@ -4,6 +4,8 @@ import { HlmButtonImports } from '@spartan-ng/helm/button';
 import { AuthService } from './core/auth.service';
 import { IngredientInventoryItem, FamilyApiService, Recipe, RecipeDraft, RecipeIngredient, ShoppingList, ShoppingListItem, StoreSection, WeeklyPlan } from './core/family-api.service';
 import { getShoppingWeekStart } from './core/week-date';
+import { saveTheme } from './core/theme';
+import type { Theme } from './core/theme';
 import { OffersPageComponent } from './offers/offers-page.component';
 import { PantryManagerComponent } from './planner/pantry-manager.component';
 import { buildWeeklySuggestions } from './planner/weekly-suggestions';
@@ -61,6 +63,7 @@ export class App {
   readonly shortDayNames = ['Mån', 'Tis', 'Ons', 'Tor', 'Fre', 'Lör', 'Sön'];
   private readonly familyApi = inject(FamilyApiService);
   pin = '';
+  theme: Theme = document.documentElement.dataset['theme'] === 'dark' ? 'dark' : 'light';
   recipes: Recipe[] = [];
   recipesLoading = false;
   recipesError = '';
@@ -75,7 +78,7 @@ export class App {
   planUnlocking = false;
   planEditPin = '';
   eatenUpdatingIndex: number | null = null;
-  preferences = { dinners: 7, chicken: 1, meat: 1, fish: 1, vegetarian: 1, easy: 3, kidFriendly: 2, favorites: 2, lunch: 0 };
+  preferences = { dinners: 7, lunch: 0 };
   shoppingList: ShoppingList | null = null;
   archivedShoppingListUnlocked = false;
   weekLoading = false;
@@ -130,6 +133,11 @@ export class App {
     effect(() => {
       if (this.auth.isUnlocked()) void this.loadAppData();
     });
+  }
+
+  setTheme(theme: Theme): void {
+    this.theme = theme;
+    saveTheme(theme);
   }
 
   private refreshView(): void {
@@ -516,6 +524,24 @@ export class App {
     if (this.planSaving) return;
     this.planDraft.splice(index, 1);
     this.planMessage = '';
+  }
+
+  replacementRecipes(index: number): Recipe[] {
+    const entry = this.planDraft[index];
+    if (!entry) return [];
+    return this.recipes
+      .filter((recipe) => recipe.mealKind === entry.type && recipe.id !== entry.recipeId && !this.planDraft.some((item) => item.recipeId === recipe.id))
+      .sort((a, b) => a.title.localeCompare(b.title, 'sv'));
+  }
+
+  selectPlanRecipe(index: number, recipeId: string): void {
+    if (this.planSaving || this.planAccepted) return;
+    const entry = this.planDraft[index];
+    const replacement = this.replacementRecipes(index).find((recipe) => recipe.id === recipeId);
+    if (!entry || !replacement) return;
+    this.planDraft[index] = { recipeId: replacement.id, type: entry.type, eaten: false };
+    this.planMessage = '';
+    this.weekError = '';
   }
 
   async toggleMealEaten(index: number): Promise<void> {

@@ -1,5 +1,7 @@
 import { TestBed } from '@angular/core/testing';
+import { signal } from '@angular/core';
 import { App, canCreateShoppingListForWeek, getShoppingWeekStart, isShoppingWeekClosed } from './app';
+import { AuthService } from './core/auth.service';
 import { getOfferMenuWeekStart } from './core/week-date';
 import { Recipe, FamilyApiService, ShoppingList, WeeklyPlan } from './core/family-api.service';
 
@@ -88,26 +90,134 @@ describe('App', () => {
     expect(app.filteredIngredientInventory.map((item) => item.name)).toEqual(['Banan', 'Äpple', 'Mjölk']);
   });
 
-  it('creates a weekly suggestion with requested categories and lunch without duplicates', () => {
+  it('creates random dinner and lunch suggestions without category or metadata priorities', () => {
     const app = TestBed.createComponent(App).componentInstance;
     const recipe = (id: string, foodType: Recipe['foodType'], mealKind: Recipe['mealKind']): Recipe => ({
       id, title: id, foodType, mealKind, description: '', prepMinutes: null, cookMinutes: null,
       servings: null, difficulty: 'easy', favorite: true, kidFriendly: false, confirmed: false,
       ingredients: [], steps: [], createdAt: 0, updatedAt: 0,
     });
-    app.recipes = [recipe('meat', 'meat', 'dinner'), recipe('fish', 'fish', 'dinner'), recipe('lunch', 'other', 'lunch')];
-    app.preferences = { dinners: 2, chicken: 0, meat: 1, fish: 1, vegetarian: 0, easy: 1, kidFriendly: 0, favorites: 1, lunch: 1 };
+    app.recipes = [
+      { ...recipe('other', 'other', 'dinner'), difficulty: 'hard', favorite: false },
+      recipe('chicken', 'chicken', 'dinner'),
+      recipe('meat', 'meat', 'dinner'),
+      recipe('lunch', 'other', 'lunch'),
+    ];
+    app.preferences = { dinners: 2, lunch: 1 };
     const random = vi.spyOn(Math, 'random').mockReturnValue(0);
     try {
       app.randomizeWeek();
       expect(app.planDraft).toEqual([
-        { recipeId: 'meat', type: 'dinner', eaten: false },
-        { recipeId: 'fish', type: 'dinner', eaten: false },
+        { recipeId: 'other', type: 'dinner', eaten: false },
+        { recipeId: 'chicken', type: 'dinner', eaten: false },
         { recipeId: 'lunch', type: 'lunch', eaten: false },
       ]);
+      app.preferences = { dinners: 0, lunch: 5 };
+      app.randomizeWeek();
+      expect(app.planDraft).toEqual([{ recipeId: 'lunch', type: 'lunch', eaten: false }]);
+      app.preferences = { dinners: 5, lunch: 0 };
+      app.randomizeWeek();
+      expect(app.planDraft.map((entry) => entry.recipeId)).toEqual(['other', 'chicken', 'meat']);
     } finally {
       random.mockRestore();
     }
+  });
+
+  it('shows only dinner and lunch controls in the preference builder', () => {
+    const fixture = TestBed.createComponent(App);
+    const app = fixture.componentInstance;
+    vi.spyOn(app, 'loadAppData').mockResolvedValue();
+    app.auth.isLoading.set(false);
+    app.auth.isUnlocked.set(true);
+    app.recipes = [{
+      id: 'recipe', title: 'Recept', foodType: 'meat', mealKind: 'dinner', description: '',
+      prepMinutes: null, cookMinutes: null, servings: null, difficulty: 'easy', favorite: true,
+      kidFriendly: true, confirmed: false, ingredients: [], steps: [], createdAt: 0, updatedAt: 0,
+    }];
+    fixture.detectChanges();
+
+    const builder = (fixture.nativeElement as HTMLElement).querySelector('.preference-builder');
+    expect(builder?.querySelectorAll('button').length).toBe(5);
+    expect(Array.from(builder?.querySelectorAll('button[aria-label]') ?? []).map((button) => button.getAttribute('aria-label')))
+      .toEqual(['Färre middagar', 'Fler middagar', 'Färre luncher', 'Fler luncher']);
+    expect(builder?.textContent).not.toMatch(/Kött|Kyckling|Fisk|Vego|Enkelt|Barnvänligt|Favoriter/);
+  });
+
+  it('shows only cooking time and preserves existing preparation data when editing', async () => {
+    const recipe: Recipe = {
+      id: 'recipe', title: 'Soppa', foodType: 'other', mealKind: 'dinner', description: '',
+      prepMinutes: 15, cookMinutes: 30, servings: 2, difficulty: 'easy', favorite: false,
+      kidFriendly: false, confirmed: false, ingredients: [{ name: 'Vatten', amount: '', unit: '' }],
+      steps: [{ id: 'step', instruction: 'Koka', position: 0 }], createdAt: 0, updatedAt: 0,
+    };
+    const updateRecipe = vi.fn().mockResolvedValue(recipe);
+    TestBed.overrideProvider(FamilyApiService, { useValue: { updateRecipe } });
+    TestBed.overrideProvider(AuthService, { useValue: { isLoading: signal(false), isUnlocked: signal(true) } });
+    const fixture = TestBed.createComponent(App);
+    const app = fixture.componentInstance;
+    vi.spyOn(app, 'loadAppData').mockResolvedValue();
+    vi.spyOn(app, 'loadIngredientInventory').mockResolvedValue();
+    app.recipes = [recipe, { ...recipe, id: 'prep-only', title: 'Sallad', cookMinutes: null }];
+    app.screen = 'collection';
+    fixture.detectChanges();
+
+    const cards = (fixture.nativeElement as HTMLElement).querySelectorAll('.recipe-card');
+    expect(cards[0].querySelector('.recipe-time')?.textContent).toContain('30 min');
+    expect(cards[1].querySelector('.recipe-time')).toBeNull();
+    fixture.destroy();
+    const editFixture = TestBed.createComponent(App);
+    const editApp = editFixture.componentInstance;
+    vi.spyOn(editApp, 'loadAppData').mockResolvedValue();
+    vi.spyOn(editApp, 'loadIngredientInventory').mockResolvedValue();
+    editApp.editRecipe(recipe);
+    editFixture.detectChanges();
+    await editFixture.whenStable();
+    expect((editFixture.nativeElement as HTMLElement).querySelector('#prep-time')).toBeNull();
+    expect((editFixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>('#cook-time')?.value).toBe('30');
+    editApp.recipeForm.cookMinutes = 45;
+    await editApp.saveRecipe();
+    expect(updateRecipe).toHaveBeenCalledWith('recipe', expect.objectContaining({ prepMinutes: 15, cookMinutes: 45 }));
+  });
+
+  it('lets an editable meal be replaced with an available recipe of the same kind', async () => {
+    const fixture = TestBed.createComponent(App);
+    const app = fixture.componentInstance;
+    vi.spyOn(app, 'loadAppData').mockResolvedValue();
+    app.auth.isLoading.set(false);
+    app.auth.isUnlocked.set(true);
+    const recipe = (id: string, mealKind: Recipe['mealKind']): Recipe => ({
+      id, title: id, foodType: 'other', mealKind, description: '', prepMinutes: null, cookMinutes: null,
+      servings: null, difficulty: 'easy', favorite: false, kidFriendly: false, confirmed: false,
+      ingredients: [], steps: [], createdAt: 0, updatedAt: 0,
+    });
+    app.recipes = [recipe('Soppa', 'dinner'), recipe('Pasta', 'dinner'), recipe('Tacos', 'dinner'), recipe('Lunch', 'lunch'), recipe('Sallad', 'lunch')];
+    app.planDraft = [{ recipeId: 'Soppa', type: 'dinner', eaten: true }, { recipeId: 'Pasta', type: 'dinner', eaten: false }, { recipeId: 'Lunch', type: 'lunch', eaten: false }];
+    app.savedRecipeIds = app.planDraft.map((entry) => ({ ...entry }));
+    fixture.detectChanges();
+
+    const select = (fixture.nativeElement as HTMLElement).querySelector<HTMLSelectElement>('select[aria-label="Välj recept istället för Soppa"]')!;
+    expect(Array.from(select.options).map((option) => option.value)).toEqual(['', 'Tacos']);
+    expect(app.replacementRecipes(2).map((item) => item.id)).toEqual(['Sallad']);
+    app.selectPlanRecipe(0, 'Pasta');
+    app.selectPlanRecipe(0, 'Sallad');
+    expect(app.planDraft[0].recipeId).toBe('Soppa');
+    select.value = 'Tacos';
+    select.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    expect(app.planDraft[0]).toEqual({ recipeId: 'Tacos', type: 'dinner', eaten: false });
+    expect(app.isPlanDirty).toBe(true);
+
+    app.planAccepted = true;
+    app.selectPlanRecipe(2, 'Sallad');
+    expect(app.planDraft[2].recipeId).toBe('Lunch');
+    app.planAccepted = false;
+    app.planSaving = true;
+    app.selectPlanRecipe(2, 'Sallad');
+    expect(app.planDraft[2].recipeId).toBe('Lunch');
+    app.planSaving = false;
+    await app.cancelPlanEditing();
+    expect(app.planDraft).toEqual(app.savedRecipeIds);
+    expect(app.isPlanDirty).toBe(false);
   });
 
   it('keeps the selected week and draft stable while saving a plan', async () => {

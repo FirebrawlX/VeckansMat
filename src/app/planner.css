@@ -53,7 +53,7 @@
 .item-recipe-count{flex:0 0 auto;padding:2px 5px;border:1px solid #e3e8db;border-radius:5px;background:#f1f4ec;color:#6b7d59;font-size:7px;font-weight:700;white-space:nowrap}
 .item-recipe-chip{min-width:0;flex:1 1 0;padding:3px 6px;overflow:hidden;border:1px solid #e9ebe3;border-radius:5px;background:#fafbf8;color:#74796e;font-size:8px;text-overflow:ellipsis;white-space:nowrap}
 @media(max-width:620px){.shopping-archive-lock{margin:12px 14px 0;padding:12px;grid-template-columns:29px minmax(0,1fr);gap:9px}.shopping-archive-lock-icon{width:29px;height:29px}.shopping-archive-lock h2{font-size:15px}.shopping-archive-lock .button{grid-column:1/-1;width:100%}.aisle-card li:has(.item-recipe-sources){min-height:66px}}
-.offer-item-badge{flex:0 0 auto;padding:2px 5px;border-radius:4px;background:#eff2e9;color:#687b55;font-size:8px;font-weight:700;line-height:1.2}
+.offer-item-badge{width:16px;height:16px;flex:0 0 16px;display:inline-grid;place-items:center;border-radius:4px;background:#a34f35;color:#fff;font-size:11px;font-weight:700;line-height:1}
 /* Accepted meals stay in a compact two-column list on phones. */
 @media(max-width:620px){.bank-grid-accepted{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.bank-grid-accepted .bank-card{min-height:70px;padding:6px;grid-template-columns:30px minmax(0,1fr) 25px;align-items:center;gap:5px;border-radius:9px}.bank-grid-accepted .bank-art{width:30px;height:40px;flex-basis:30px;border-radius:7px;font-size:16px}.bank-grid-accepted .bank-copy{grid-column:2;grid-row:1;min-width:0;align-self:center}.bank-grid-accepted .bank-copy h3{margin:2px 0;font-size:11px;line-height:1.15;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bank-grid-accepted .bank-badges{min-height:10px;gap:4px}.bank-grid-accepted .bank-badges span{font-size:9px}.bank-grid-accepted .meal-eaten-toggle{grid-column:3;grid-row:1;width:25px;height:25px;min-width:25px;flex:0 0 25px;padding:0;display:grid;place-items:center;border:1px solid #dfe5d7;border-radius:50%;background:#f8f9f5;color:#81906e;font-size:13px;box-shadow:none}.bank-grid-accepted .meal-eaten-toggle>span:first-child{width:15px;height:15px;display:grid;place-items:center;border:1.5px solid currentColor;border-radius:50%;background:transparent;font-size:10px;line-height:1}.bank-grid-accepted .meal-eaten-toggle[aria-pressed=true]{border-color:#748a5e;background:#748a5e;color:#fff}.bank-grid-accepted .meal-eaten-toggle[aria-pressed=true]>span:first-child{border-color:transparent;border-radius:0;background:transparent}.bank-grid-accepted .bank-card-eaten .bank-art{opacity:.72}}
 @media(max-width:380px){.bank-grid-accepted .bank-card{grid-template-columns:27px minmax(0,1fr) 23px;gap:4px}.bank-grid-accepted .bank-art{width:27px;height:36px;flex-basis:27px}.bank-grid-accepted .meal-eaten-toggle{width:23px;height:23px;min-width:23px;flex-basis:23px}}
@@ -244,6 +244,11 @@
 .inventory-link:focus-visible,.inventory-save:focus-visible,.inventory-retry:focus-visible{outline:3px solid #b5c39e;outline-offset:3px}
 .inventory-empty{margin-top:12px;padding:38px 20px}
 .inventory-retry{margin-left:7px;padding:3px 6px;border:0;border-bottom:1px solid currentColor;background:transparent;color:inherit;font:inherit;cursor:pointer}
+@media(min-width:621px){
+ .inventory-row{align-items:start}
+ .inventory-section .text-input{grid-row:1}
+ .inventory-section span{grid-row:2}
+}
 @media(max-width:620px){
  .collection-heading-actions{flex-direction:column-reverse;align-items:flex-end;gap:4px}
  .inventory-link{padding:6px 0;font-size:9px}
@@ -262,3 +267,10 @@
  .inventory-section{grid-column:1;font-size:10px}
  .inventory-save{grid-column:2;grid-row:2;min-width:67px;min-height:44px}
 }
+.bank-card-controls{width:34px;flex:0 0 34px;display:flex;flex-direction:column;align-items:center;gap:2px}
+.bank-recipe-select{width:34px;height:24px;padding:0;border:1px solid #dfe6d8;border-radius:7px;appearance:none;background:#f3f6ef;color:#627950;text-align:center;font:inherit;font-size:9px;font-weight:600;cursor:pointer}
+.bank-recipe-select:disabled{opacity:.45;cursor:default}
+.bank-recipe-select:focus-visible,.bank-card-controls button:focus-visible{outline:2px solid #b5c39e;outline-offset:2px}
+.bank-card-controls .bank-type-toggle,.bank-card-controls .bank-remove{width:34px;height:24px;min-width:0;flex:0 0 24px}
+@media(max-width:620px){.bank-card-controls{width:auto;grid-column:1/-1;grid-row:2;flex-direction:row;justify-content:flex-end;gap:4px}.bank-recipe-select{width:34px;height:22px;font-size:9px}.bank-card:not(.bank-card-eaten) .bank-card-controls .bank-type-toggle,.bank-card:not(.bank-card-eaten) .bank-card-controls .bank-remove{position:static;width:22px;height:22px;min-width:0;flex-basis:22px}}
+.recipe-measures .field-label{display:block}
