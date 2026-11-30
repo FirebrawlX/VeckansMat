@@ -3,8 +3,8 @@ import { illustrativeOfferCatalog } from './offer.examples';
 import { OfferApiService } from './offer-api.service';
 import type { OfferPublishedResponse } from './offer-api.service';
 import { OffersPageComponent } from './offers-page.component';
-import { RecipeApiService } from '../recipe-api.service';
-import { getOfferMenuWeekStart } from '../week-date';
+import { FamilyApiService } from '../core/family-api.service';
+import { getOfferMenuWeekStart } from '../core/week-date';
 
 async function createFixture(
   response: OfferPublishedResponse = {
@@ -30,7 +30,7 @@ async function createFixture(
         useValue: { getPublished: () => Promise.resolve(response) },
       },
       {
-        provide: RecipeApiService,
+        provide: FamilyApiService,
         useValue: {
           addShoppingItem,
           getWeeklyPlan,
@@ -180,5 +180,32 @@ describe('OffersPageComponent', () => {
     expect(planRequests).toEqual([getOfferMenuWeekStart()]);
     expect(button?.textContent).toContain('Tillagd');
     expect(button?.disabled).toBe(true);
+  });
+
+  it('rechecks the target week instead of adding to an old list after the week changes', async () => {
+    const calls: string[] = [];
+    const weeks: string[] = [];
+    const fixture = await createFixture(
+      undefined,
+      'weekly-list-id',
+      (listId) => { calls.push(listId); return Promise.resolve({}); },
+      (weekStart) => {
+        weeks.push(weekStart);
+        return Promise.resolve({ weekStart, updatedAt: null, shoppingListId: 'weekly-list-id', meals: [] });
+      },
+    );
+    const originalWeek = getOfferMenuWeekStart();
+    const nextWeek = new Date();
+    nextWeek.setDate(nextWeek.getDate() + 7);
+    vi.useFakeTimers();
+    vi.setSystemTime(nextWeek);
+    try {
+      await fixture.componentInstance.addOffer(illustrativeOfferCatalog.offers[0]);
+      expect(calls).toEqual([]);
+      expect(weeks).toEqual([originalWeek, getOfferMenuWeekStart(nextWeek)]);
+      expect(fixture.componentInstance.shoppingListError).toContain('Veckan har ändrats');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

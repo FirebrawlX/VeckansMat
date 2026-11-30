@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import worker from './worker.js';
-import { getCurrentCoopWeekCode, getIsoWeekRange } from './coop-offer-automation.js';
+import { getCurrentCoopWeekCode, getIsoWeekRange } from './offers/coop-offer-automation.js';
 
 const token = 'a'.repeat(48);
 const categories = [

@@ -11,7 +11,10 @@
     "deploy": "npm run build && wrangler deploy",
     "watch": "ng build --watch --configuration development",
     "test": "ng test",
-    "test:offers": "vitest run server/coop-offer-automation.spec.ts server/offer-import.spec.ts server/worker-offer-automation.spec.ts scripts/scrape-coop-offers.spec.ts",
+    "test:server": "node ./node_modules/vitest/vitest.mjs run server scripts/scrape-coop-offers.spec.ts",
+    "test:mobile": "node ./node_modules/vitest/vitest.mjs run scripts/mobile-smoke.spec.ts",
+    "typecheck:domain": "node ./node_modules/typescript/bin/tsc --ignoreConfig --noEmit --strict --skipLibCheck --target ES2022 --module preserve --moduleResolution bundler src/app/planner/weekly-suggestions.ts shared/weekly-plan-contract.ts src/app/core/family.types.ts",
+    "test:offers": "node ./node_modules/vitest/vitest.mjs run server/offers/coop-offer-automation.spec.ts server/offers/offer-import.spec.ts server/worker-offer-automation.spec.ts scripts/scrape-coop-offers.spec.ts",
     "offers:scrape": "node scripts/scrape-coop-offers.mjs",
     "offers:dry-run": "node scripts/scrape-coop-offers.mjs --dry-run"
   },
@@ -50,14 +53,15 @@
     "tw-animate-css": "^1.4.0",
     "typescript": "~6.0.2",
     "vitest": "^5.0.0",
-    "wrangler": "^4.152.0"
+    "wrangler": "^4.169.1"
   },
   "allowScripts": {
     "@parcel/watcher@2.6.0": true,
     "esbuild@0.28.2": true,
     "lmdb@3.5.6": true,
     "msgpackr-extract@3.0.4": true,
-    "nx@24.0.1": true
+    "nx@24.0.1": true,
+    "workerd@1.20261127.1": true
   },
   "overrides": {
     "@angular/build": {

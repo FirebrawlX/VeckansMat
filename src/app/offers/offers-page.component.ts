@@ -2,8 +2,8 @@ import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
-import { RecipeApiService } from '../recipe-api.service';
-import { getOfferMenuWeekStart } from '../week-date';
+import { FamilyApiService } from '../core/family-api.service';
+import { getOfferMenuWeekStart } from '../core/week-date';
 import { OfferApiService } from './offer-api.service';
 import type { OfferPublishedResponse } from './offer-api.service';
 import { OfferImportComponent } from './offer-import.component';
@@ -42,9 +42,10 @@ interface OfferDepartment {
 })
 export class OffersPageComponent implements OnInit {
   private readonly offersApi = inject(OfferApiService);
-  private readonly recipesApi = inject(RecipeApiService);
+  private readonly familyApi = inject(FamilyApiService);
   private readonly changeDetector = inject(ChangeDetectorRef);
-  readonly offerMenuWeekStart = getOfferMenuWeekStart();
+  private shoppingListWeekStart = '';
+  private shoppingListLoadGeneration = 0;
   catalog: OfferCatalog = { stores: [], flyers: [], offers: [] };
   isLoadingPublished = true;
   hasPublishedOffers = false;
@@ -77,19 +78,26 @@ export class OffersPageComponent implements OnInit {
   }
 
   private async loadOfferShoppingList(): Promise<void> {
+    const requestId = ++this.shoppingListLoadGeneration;
+    const weekStart = getOfferMenuWeekStart();
+    if (this.shoppingListWeekStart !== weekStart) this.addedOfferIds.clear();
+    this.shoppingListWeekStart = weekStart;
     this.isLoadingShoppingList = true;
     this.shoppingListError = '';
     this.shoppingListId = null;
     try {
-      const plan = await this.recipesApi.getWeeklyPlan(this.offerMenuWeekStart);
+      const plan = await this.familyApi.getWeeklyPlan(weekStart);
+      if (requestId !== this.shoppingListLoadGeneration) return;
       if (plan.shoppingListId) {
-        await this.recipesApi.getShoppingList(plan.shoppingListId);
+        await this.familyApi.getShoppingList(plan.shoppingListId);
+        if (requestId !== this.shoppingListLoadGeneration) return;
         this.shoppingListId = plan.shoppingListId;
       }
     } catch {
+      if (requestId !== this.shoppingListLoadGeneration) return;
       this.shoppingListError = 'Nästa veckas inköpslista kunde inte kontrolleras. Försök igen.';
     } finally {
-      this.isLoadingShoppingList = false;
+      if (requestId === this.shoppingListLoadGeneration) this.isLoadingShoppingList = false;
       this.changeDetector.markForCheck();
     }
   }
@@ -130,6 +138,14 @@ export class OffersPageComponent implements OnInit {
   }
 
   async addOffer(offer: GroceryOffer): Promise<void> {
+    if (this.shoppingListWeekStart !== getOfferMenuWeekStart()) {
+      await this.loadOfferShoppingList();
+      if (!this.shoppingListError) {
+        this.shoppingListError = 'Veckan har ändrats. Kontrollera inköpslistan och lägg till erbjudandet igen.';
+      }
+      this.changeDetector.markForCheck();
+      return;
+    }
     if (
       !this.shoppingListId ||
       offer.productName.status !== 'known' ||
@@ -141,7 +157,7 @@ export class OffersPageComponent implements OnInit {
     delete this.offerAddErrors[offer.id];
     try {
       const packageSize = offer.packageSize.status === 'known' ? offer.packageSize.value : null;
-      await this.recipesApi.addShoppingItem(this.shoppingListId, {
+      await this.familyApi.addShoppingItem(this.shoppingListId, {
         name: offer.productName.value,
         amount: packageSize ? this.formatNumber(packageSize.amount) : '',
         unit: packageSize?.unit ?? '',
