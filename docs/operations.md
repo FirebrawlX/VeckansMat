@@ -22,16 +22,16 @@ Before any release:
 
 1. Run `npm run typecheck:domain`, `npm test -- --watch=false`, `npm run test:server`, `npm run build`, and `npm run test:mobile` (with Playwright Chromium installed). The mobile check mocks every API response and never contacts production.
 2. Verify the actual production migration status without applying migrations using `npx wrangler d1 migrations list veckansmat --remote`; do not rely solely on the historical note below.
-3. Confirm an off-repository backup exists and that the restore procedure has been tested on a separate, disposable database. Do not restore or replay tests against production.
+3. Assess the data risk of the release. For substantial changes to database handling, data migrations, or other changes that could put existing data at risk, confirm an off-repository backup exists and that the restore procedure has been tested on a separate, disposable database. Do not restore or replay tests against production.
 4. Review every pending migration for data preservation and compatibility with both the current and new Worker. Apply a migration only after approval and backup verification.
 5. Record the current deployed Worker version and plan a rollback. A code rollback is safe only when that version is compatible with the database schema; rolling back code does not undo data writes or migrations.
 6. After an approved deployment, check authentication and read-only views first. Stop and investigate errors rather than resetting or reseeding data.
 
 Use a feature branch and a pull request targeting the repository's `main` branch. Review the diff and require the validation workflow to pass before merging. Verify whether Cloudflare is configured to deploy on merge; if it is, treat merging as a production deployment.
 
-Test the candidate release with synthetic data in a separate Cloudflare Worker and D1 database. Verify the staging bindings before use: this repository's default `DB` binding points at production. Never use the production database for staging or test writes.
+For critical migrations or other high-risk data changes, test the candidate release with synthetic data in a separate Cloudflare Worker and D1 database. Verify the staging bindings before use: this repository's default `DB` binding points at production. Never use the production database for staging or test writes.
 
-On staging, also exercise an older weekly list containing repeated recipe-linked ingredients and manual items: opening it must leave the saved rows unchanged; group checks must update all corresponding rows; editing or deleting must affect only the selected original row. Verify simultaneous creation from two clients produces one linked list. Test explicit regeneration separately, since it replaces list items and can remove manual changes and offer markers.
+For changes affecting shopping-list persistence, also exercise an older weekly list containing repeated recipe-linked ingredients and manual items on staging: opening it must leave the saved rows unchanged; group checks must update all corresponding rows; editing or deleting must affect only the selected original row. Verify simultaneous creation from two clients produces one linked list. Test explicit regeneration separately, since it replaces list items and can remove manual changes and offer markers.
 
 Older cached clients receive the original individual rows until refreshed. The previous Worker may automatically rewrite legacy list rows on read, so a rollback to that Worker can reintroduce data loss even when the schema is compatible; evaluate that risk and use a reviewed safe rollback build if needed.
 
