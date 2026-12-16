@@ -1,6 +1,7 @@
 const COOP_STORE = { id: 'coop-lund', retailer: 'Coop', name: 'Stora Coop Lund', city: 'Lund' };
 const STORE_PAGE_URL = 'https://www.coop.se/butiker-erbjudanden/stora-coop/stora-coop-lund/';
 const CATEGORIES = new Map([
+  ['Barn & baby', 'Övrigt'],
   ['Bröd & bageri', 'Bröd & bageri'],
   ['Deli & chark', 'Kött & chark'],
   ['Frukt & grönt', 'Frukt & grönt'],
@@ -115,6 +116,13 @@ export function parseCoopOfferCard({ productName, sourceCategory, text }, index,
   };
 }
 
+export function getCoopCardIdentity(card) {
+  if (typeof card?.productName !== 'string' || typeof card?.text !== 'string') {
+    throw new Error('Ett Coop-erbjudande saknar produktnamn eller källtext.');
+  }
+  return `${card.productName.trim().toLocaleLowerCase('sv-SE')}\u0000${card.text.replace(/\s+/g, ' ').trim().toLocaleLowerCase('sv-SE')}`;
+}
+
 export function normalizeAutomatedOfferPayload(value, now = new Date()) {
   if (
     !value ||
@@ -142,7 +150,8 @@ export function normalizeAutomatedOfferPayload(value, now = new Date()) {
     !Number.isInteger(value.expectedOfferCount) ||
     value.expectedOfferCount < 20 ||
     value.expectedOfferCount > 200 ||
-    value.cards.length !== value.expectedOfferCount
+    value.cards.length < value.expectedOfferCount ||
+    value.cards.length > 200 * CATEGORIES.size
   ) {
     throw new Error('Coops erbjudandelista verkar ofullständig. Inget publicerades.');
   }
@@ -151,42 +160,70 @@ export function normalizeAutomatedOfferPayload(value, now = new Date()) {
   for (const entry of value.categoryCounts) {
     if (
       !entry ||
-      !CATEGORIES.has(entry.name) ||
+      typeof entry.name !== 'string' ||
       !Number.isInteger(entry.count) ||
       entry.count < 0 ||
       counts.has(entry.name)
     ) {
       throw new Error('Coops avdelningslista har ändrats eller är ogiltig. Inget publicerades.');
     }
+    if (!CATEGORIES.has(entry.name)) {
+      throw new Error(`Okänd Coop-avdelning: "${entry.name.slice(0, 100)}". Inget publicerades.`);
+    }
     counts.set(entry.name, entry.count);
   }
   if (
-    counts.size !== CATEGORIES.size ||
-    [...counts.values()].reduce((total, count) => total + count, 0) !== value.expectedOfferCount
+    counts.size === 0 ||
+    [...counts.values()].reduce((total, count) => total + count, 0) !== value.cards.length
   ) {
     throw new Error('Avdelningsantalet stämmer inte med Coops totala erbjudandelista.');
   }
 
   const scrapedCounts = new Map([...counts.keys()].map((category) => [category, 0]));
-  const cardIdentities = new Set();
-  const offers = value.cards.map((card, index) => {
+  const cardsByIdentity = new Map();
+  for (const card of value.cards) {
     if (!card || !counts.has(card.sourceCategory)) {
       throw new Error('Ett Coop-erbjudande saknar en giltig avdelning.');
     }
-    const identity = `${card.sourceCategory}\u0000${card.productName?.trim().toLocaleLowerCase('sv-SE')}\u0000${card.text?.replace(/\s+/g, ' ').trim().toLocaleLowerCase('sv-SE')}`;
-    if (cardIdentities.has(identity))
+    const identity = getCoopCardIdentity(card);
+    const group = cardsByIdentity.get(identity) ?? [];
+    if (group.some((entry) => entry.sourceCategory === card.sourceCategory))
       throw new Error('Coops erbjudandelista innehåller dubbla produkter.');
-    cardIdentities.add(identity);
+    group.push(card);
+    cardsByIdentity.set(identity, group);
     scrapedCounts.set(card.sourceCategory, scrapedCounts.get(card.sourceCategory) + 1);
-    const offer = parseCoopOfferCard(card, index, value.weekCode);
-    offer.validityPeriod = { status: 'known', value: validityPeriod };
-    return offer;
-  });
+  }
   for (const [category, expected] of counts) {
     if (scrapedCounts.get(category) !== expected) {
       throw new Error(`Antalet erbjudanden i avdelningen "${category}" stämmer inte.`);
     }
   }
+  if (cardsByIdentity.size !== value.expectedOfferCount) {
+    throw new Error('Antalet unika Coop-erbjudanden stämmer inte med butikssidan.');
+  }
+  const offers = [...cardsByIdentity.values()].map((cards, index) => {
+    const offer = parseCoopOfferCard(cards[0], index, value.weekCode);
+    const categories = cards.map((card) =>
+      mapCoopCategory(card.sourceCategory, card.productName, card.text),
+    );
+    const knownCategories = new Set(
+      categories
+        .filter((category) => category.status === 'known')
+        .map((category) => category.value),
+    );
+    if (knownCategories.size > 1) {
+      offer.category = {
+        status: 'uncertain',
+        value: null,
+        note: 'Coop listar produkten i flera avdelningar som motsvarar olika kategorier.',
+      };
+      offer.extractionConfidence = 'medium';
+    } else if (knownCategories.size === 1) {
+      offer.category = { status: 'known', value: [...knownCategories][0] };
+    }
+    offer.validityPeriod = { status: 'known', value: validityPeriod };
+    return offer;
+  });
   if (new Set(offers.map((offer) => offer.id)).size !== offers.length) {
     throw new Error('Coops erbjudandelista innehåller dubbla poster.');
   }

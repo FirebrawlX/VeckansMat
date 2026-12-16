@@ -1,5 +1,21 @@
 import { describe, expect, it } from 'vitest';
-import { parseFlyerValidityPeriod } from './scrape-coop-offers.mjs';
+import { parseFlyerValidityPeriod, verifyOfferCoverage } from './scrape-coop-offers.mjs';
+
+describe('Coop offer coverage', () => {
+  const first = { productName: 'Kaffe', text: 'Kaffe\n20 kronor' };
+  const second = { productName: 'Mjölk', text: 'Mjölk\n15 kronor' };
+  const other = { productName: 'Smör', text: 'Smör\n15 kronor' };
+
+  it('accepts overlapping departments when their union matches the full list', () => {
+    expect(() => verifyOfferCoverage([first, second], [first, second, first], 2)).not.toThrow();
+  });
+
+  it('rejects duplicate or missing full-list cards and a different department union', () => {
+    expect(() => verifyOfferCoverage([first, first], [first, second], 2)).toThrow('fullständiga');
+    expect(() => verifyOfferCoverage([first], [first], 2)).toThrow('fullständiga');
+    expect(() => verifyOfferCoverage([first, second], [first, other], 2)).toThrow('Avdelningarnas');
+  });
+});
 
 describe('Coop flyer PDF validation', () => {
   it('uses the printed flyer validity dates rather than inferring the full ISO week', () => {

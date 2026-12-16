@@ -4,6 +4,7 @@ import { extractTextItems, getDocumentProxy } from 'unpdf';
 import { chromium } from 'playwright';
 import {
   getCurrentCoopWeekCode,
+  getCoopCardIdentity,
   getIsoWeekRange,
   normalizeAutomatedOfferPayload,
 } from '../server/offers/coop-offer-automation.js';
@@ -13,7 +14,7 @@ const STORE_NAME = 'Stora Coop Lund';
 const STORE_PAGE_URL = 'https://www.coop.se/butiker-erbjudanden/stora-coop/stora-coop-lund/';
 const AUTOMATION_API_URL = 'https://veckansmat.veckans-mat.workers.dev/api/offers';
 const MAX_PDF_SIZE = 15 * 1024 * 1024;
-const CATEGORY_LABEL = /^(.+?),\s*(\d+)\s+varor?,\s*filtrera varor\s*$/i;
+const CATEGORY_LABEL = /^(.+?),\s*(\d+)\s+(?:vara|varor),\s*filtrera varor\s*$/i;
 
 export async function collectOfferCards(page) {
   await page.goto(STORE_PAGE_URL, { waitUntil: 'domcontentloaded', timeout: 45_000 });
@@ -48,10 +49,10 @@ export async function collectOfferCards(page) {
     })),
   );
   const totalButton = categories.find((button) =>
-    /^Alla varor,\s*\d+\s+varor\b/i.test(button.accessibleName),
+    /^Alla varor,\s*\d+\s+(?:vara|varor)\b/i.test(button.accessibleName),
   );
   const expectedOfferCount = Number(
-    totalButton?.accessibleName.match(/^Alla varor,\s*(\d+)\s+varor\b/i)?.[1],
+    totalButton?.accessibleName.match(/^Alla varor,\s*(\d+)\s+(?:vara|varor)\b/i)?.[1],
   );
   const categoryCounts = categories.flatMap(({ accessibleName }) => {
     const match = accessibleName.match(CATEGORY_LABEL);
@@ -59,12 +60,15 @@ export async function collectOfferCards(page) {
   });
   if (
     !Number.isInteger(expectedOfferCount) ||
-    categoryCounts.length !== 10 ||
-    categoryCounts.reduce((sum, item) => sum + item.count, 0) !== expectedOfferCount
+    categoryCounts.length === 0 ||
+    categoryCounts.reduce((sum, item) => sum + item.count, 0) < expectedOfferCount
   ) {
-    throw new Error('Coops avdelningsfilter verkar ofullständiga eller har ändrat format.');
+    throw new Error(
+      `Coops avdelningsfilter verkar ofullständiga eller har ändrat format: ${JSON.stringify({ total: totalButton?.accessibleName ?? null, categoryCounts })}`,
+    );
   }
 
+  const allCards = await page.evaluate(collectVisibleOfferCards);
   const cards = [];
   for (const category of categoryCounts) {
     const filter = categories.find(({ accessibleName }) => {
@@ -98,9 +102,22 @@ export async function collectOfferCards(page) {
     cards.push(...categoryCards.map((card) => ({ ...card, sourceCategory: category.name })));
   }
 
-  if (cards.length !== expectedOfferCount)
-    throw new Error('Alla Coop-erbjudanden kunde inte läsas in.');
+  verifyOfferCoverage(allCards, cards, expectedOfferCount);
   return { flyerLink, expectedOfferCount, categoryCounts, cards };
+}
+
+export function verifyOfferCoverage(allCards, cards, expectedOfferCount) {
+  const allIdentities = new Set(allCards.map(getCoopCardIdentity));
+  if (allCards.length !== expectedOfferCount || allIdentities.size !== expectedOfferCount) {
+    throw new Error('Coops fullständiga erbjudandelista kunde inte verifieras.');
+  }
+  const categoryIdentities = new Set(cards.map(getCoopCardIdentity));
+  if (
+    categoryIdentities.size !== allIdentities.size ||
+    [...allIdentities].some((identity) => !categoryIdentities.has(identity))
+  ) {
+    throw new Error('Avdelningarnas erbjudanden stämmer inte med Coops fullständiga lista.');
+  }
 }
 
 export function collectVisibleOfferCards() {
@@ -271,6 +288,9 @@ async function main() {
 
   try {
     const { payload, normalized, pdfEvidence } = await scrapeCoopOffers();
+    const uniqueCards = [
+      ...new Map(payload.cards.map((card) => [getCoopCardIdentity(card), card])).values(),
+    ];
     const summary = {
       store: STORE_NAME,
       week: payload.weekCode,
@@ -287,7 +307,7 @@ async function main() {
           : [
               {
                 productName: offer.productName.value,
-                sourceText: payload.cards[index].text,
+                sourceText: uniqueCards[index].text,
               },
             ],
       ),
