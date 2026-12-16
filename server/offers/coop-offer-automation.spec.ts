@@ -135,6 +135,57 @@ describe('automated Coop offer validation', () => {
     expect(offer.category.status).toBe('uncertain');
   });
 
+  it('deduplicates offers across departments and marks conflicting categories uncertain', () => {
+    const data = payload();
+    const chicken = data.cards[8];
+    chicken.productName = 'Kyckling';
+    chicken.text = 'Kyckling\nErbjudande\n69 kronor';
+    data.cards.push({ ...chicken, sourceCategory: 'Frysvaror' });
+    data.categoryCounts.find(({ name }) => name === 'Frysvaror')!.count++;
+    data.categoryCounts.push({ name: 'Barn & baby', count: 1 });
+    data.cards.push({
+      productName: 'Blöjor',
+      text: 'Blöjor\nErbjudande\n69 kronor',
+      sourceCategory: 'Barn & baby',
+    });
+    data.expectedOfferCount++;
+
+    const result = normalizeAutomatedOfferPayload(data, now);
+    expect(result.offers).toHaveLength(21);
+    expect(result.offers.filter((offer) => offer.productName.value === 'Kyckling')).toHaveLength(1);
+    expect(
+      result.offers.find((offer) => offer.productName.value === 'Kyckling')?.category.status,
+    ).toBe('uncertain');
+    expect(result.offers.find((offer) => offer.productName.value === 'Blöjor')?.category).toEqual({
+      status: 'known',
+      value: 'Övrigt',
+    });
+  });
+
+  it('allows absent empty departments but rejects unknown and duplicate entries', () => {
+    const absent = payload();
+    absent.cards = absent.cards.filter(({ sourceCategory }) => sourceCategory !== 'Skafferi');
+    absent.categoryCounts = absent.categoryCounts.filter(({ name }) => name !== 'Skafferi');
+    absent.expectedOfferCount = absent.cards.length;
+    // Keep the minimum of 20 distinct offers while one department is absent.
+    absent.cards.push(
+      { ...absent.cards[0], productName: 'Extra 1', text: 'Extra 1\n69 kronor' },
+      { ...absent.cards[0], productName: 'Extra 2', text: 'Extra 2\n69 kronor' },
+    );
+    absent.categoryCounts[0].count += 2;
+    absent.expectedOfferCount += 2;
+    expect(normalizeAutomatedOfferPayload(absent, now).offers).toHaveLength(20);
+
+    const unknown = payload();
+    unknown.categoryCounts[0].name = 'Okänd avdelning';
+    expect(() => normalizeAutomatedOfferPayload(unknown, now)).toThrow('Okänd avdelning');
+
+    const duplicate = payload();
+    duplicate.cards.push({ ...duplicate.cards[0] });
+    duplicate.categoryCounts[0].count++;
+    expect(() => normalizeAutomatedOfferPayload(duplicate, now)).toThrow('dubbla produkter');
+  });
+
   it('rejects a wrong store, outdated week, incomplete categories, and unverifiable PDF evidence', () => {
     const wrongStore = payload();
     wrongStore.storeName = 'Stora Coop Malmö';

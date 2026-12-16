@@ -166,6 +166,23 @@ describe('automated offer publishing endpoint', () => {
     expect(DB.runs).toHaveLength(2);
   });
 
+  it('publishes one offer when Coop lists it in multiple departments', async () => {
+    const DB = new MockDatabase();
+    const body = payload();
+    body.cards.push({ ...body.cards[0], sourceCategory: 'Frysvaror' });
+    body.categoryCounts.find(({ name }) => name === 'Frysvaror')!.count++;
+    const response = await worker.fetch(request('/api/offers/automated-publish', body), {
+      DB,
+      OFFER_AUTOMATION_TOKEN: token,
+    } as never);
+
+    expect(response.status).toBe(200);
+    const publication = DB.publications.get('coop-lund');
+    const catalog = JSON.parse(String(publication?.catalog_json));
+    expect(catalog.offers).toHaveLength(20);
+    expect(catalog.offers[0].category.status).toBe('uncertain');
+  });
+
   it('records a failed run without touching the previous catalog', async () => {
     const DB = new MockDatabase();
     DB.publications.set('coop-lund', {
